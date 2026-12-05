@@ -45,6 +45,9 @@ class UsuarioService:
         usuario = UsuarioModel.obtener_por_id(usuario_id)
         if not usuario:
             raise ValueError("Usuario no encontrado")
+        datos.pop('password_hash', None)
+        if 'rol_id' in datos and datos['rol_id'] not in (1, 2, 3):
+            raise ValueError('Rol invalido')
         
         # Si se incluye password, hashearlo
         if 'password' in datos and datos['password']:

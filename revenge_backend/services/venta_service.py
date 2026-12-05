@@ -9,6 +9,9 @@ from models.producto_model import ProductoModel
 from models.usuario_model import UsuarioModel
 from config.database import Database
 from datetime import datetime
+from decimal import Decimal
+from uuid import uuid4
+from utils.validation import integer, money, validate_items
 
 
 class VentaService:
@@ -18,178 +21,78 @@ class VentaService:
     """
     
     @staticmethod
-    def crear_venta(cajero_id, items, metodo_pago_id, descuento_general=0, 
-                   impuestos=None, observaciones=None):
-        """
-        Crea una venta completa con sus detalles
-        
-        Args:
-            items: Lista de diccionarios
-            [
-                {
-                    'producto_id': 1,
-                    'cantidad': 2,
-                    'precio_unitario': 10.50,
-                    'descuento_unitario': 0
-                },
-                ...
-            ]
-            impuestos: Si es None, se calcula automáticamente (18% IGV)
-        """
-        
-        # Validar que el cajero existe y puede vender
+    def crear_venta(cajero_id, items, metodo_pago_id, descuento_general=0,
+                    impuestos=None, observaciones=None):
+        cajero_id = integer(cajero_id, 'Cajero')
+        metodo_pago_id = integer(metodo_pago_id, 'Metodo de pago')
         cajero = UsuarioModel.obtener_por_id(cajero_id)
-        if not cajero:
-            raise ValueError("Cajero no encontrado")
-        
-        # Verificar que el rol permite ventas (admin=1 o cajero=2)
-        if cajero['rol_id'] not in [1, 2]:
-            raise ValueError("El usuario no tiene permisos para realizar ventas")
-        
-        # Validar items
-        if not items or len(items) == 0:
-            raise ValueError("La venta debe tener al menos un producto")
-        
-        # Calcular totales y validar stock
-        subtotal = 0
-        items_validados = []
-        
+        if not cajero or cajero['estado_id'] != 1 or cajero['rol_id'] not in (1, 2):
+            raise ValueError('Cajero no autorizado')
+        validate_items(items)
+        parsed = []
+        quantities = {}
         for item in items:
-            producto_id = int(item['producto_id'])
-            cantidad = int(item['cantidad'])
-            precio_unitario = float(item.get('precio_unitario')) if item.get('precio_unitario') is not None else None
-            descuento_unitario = float(item.get('descuento_unitario', 0))
-            
-            # Obtener producto
-            producto = ProductoModel.obtener_por_id(producto_id)
-            if not producto:
-                raise ValueError(f"Producto ID {producto_id} no encontrado")
-            
-            # Verificar stock
-            stock_actual = int(producto['stock']) if isinstance(producto['stock'], str) else producto['stock']
-            if stock_actual < cantidad:
-                raise ValueError(f"Stock insuficiente para {producto['nombre']}. " +
-                               f"Disponible: {stock_actual}, Requerido: {cantidad}")
-            
-            # Usar precio de venta del producto si no se especifica
-            if precio_unitario is None:
-                precio_unitario = producto['precio_venta']
-            
-            # Calcular subtotal del item
-            item_subtotal = cantidad * (precio_unitario - descuento_unitario)
-            subtotal += item_subtotal
-            
-            items_validados.append({
-                'producto_id': producto_id,
-                'cantidad': cantidad,
-                'precio_unitario': precio_unitario,
-                'descuento_unitario': descuento_unitario,
-                'producto': producto
-            })
-        
-        # Calcular IGV automáticamente si no se especifica
-        # IGV en Perú = 18%
-        if impuestos is None:
-            base_imponible = subtotal - descuento_general
-            impuestos = round(base_imponible * 0.18, 2)
-        
-        # Calcular total
-        total = subtotal - descuento_general + impuestos
-        
-        if total <= 0:
-            raise ValueError("El total de la venta debe ser mayor a 0")
-        
-        # Generar número de boleta
-        numero_boleta = VentaModel.generar_numero_boleta()
-        
-        # Crear venta en una transacción
-        try:
-            with Database.get_cursor(commit=True) as cursor:
-                # 1. Crear cabecera de venta
-                query_venta = """
-                    INSERT INTO ventas (numero_boleta, cajero_id, subtotal, descuento,
-                                      impuestos, total, metodo_pago_id, observaciones)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                """
-                cursor.execute(query_venta, (
-                    numero_boleta, cajero_id, subtotal, descuento_general,
-                    impuestos, total, metodo_pago_id, observaciones
-                ))
-                venta_id = cursor.lastrowid
-                
-                # 2. Crear detalles y actualizar stock
-                query_detalle = """
-                    INSERT INTO detalle_venta (venta_id, producto_id, cantidad,
-                                              precio_unitario, descuento_unitario)
-                    VALUES (%s, %s, %s, %s, %s)
-                """
-                
-                query_update_stock = """
-                    UPDATE productos SET stock = stock - %s, updated_at = NOW()
-                    WHERE id = %s
-                """
-                
-                query_movimiento = """
-                    INSERT INTO movimientos_inventario 
-                    (producto_id, tipo, cantidad, stock_anterior, stock_nuevo,
-                     referencia_id, referencia_tipo, motivo, usuario_id)
-                    VALUES (%s, 'salida', %s, %s, %s, %s, 'venta', 'Venta realizada', %s)
-                """
-                
-                for item in items_validados:
-                    # Crear detalle
-                    cursor.execute(query_detalle, (
-                        venta_id,
-                        item['producto_id'],
-                        item['cantidad'],
-                        item['precio_unitario'],
-                        item['descuento_unitario']
-                    ))
-                    
-                    # Actualizar stock
-                    cursor.execute(query_update_stock, (
-                        item['cantidad'],
-                        item['producto_id']
-                    ))
-                    
-                    # Registrar movimiento
-                    stock_anterior = item['producto']['stock']
-                    stock_nuevo = stock_anterior - item['cantidad']
-                    
-                    cursor.execute(query_movimiento, (
-                        item['producto_id'],
-                        -item['cantidad'],
-                        stock_anterior,
-                        stock_nuevo,
-                        venta_id,
-                        cajero_id
-                    ))
-            
-            # Limpiar cache de productos afectados
-            for item in items_validados:
-                if item['producto_id'] in ProductoModel._productos_por_id:
-                    del ProductoModel._productos_por_id[item['producto_id']]
-            
-            return {
-                'venta_id': venta_id,
-                'numero_boleta': numero_boleta,
-                'total': total,
-                'items': len(items_validados)
-            }
-            
-        except Exception as e:
+            product_id = integer(item.get('producto_id'), 'Producto')
+            quantity = integer(item.get('cantidad'), 'Cantidad')
+            parsed.append((product_id, quantity, item))
+            quantities[product_id] = quantities.get(product_id, 0) + quantity
+        discount = money(descuento_general, 'Descuento')
+        with Database.get_cursor(commit=True) as cursor:
+            cursor.execute('SELECT id FROM metodos_pago WHERE id = %s AND estado_id = 1', (metodo_pago_id,))
+            if not cursor.fetchone():
+                raise ValueError('Metodo de pago invalido')
+            products = {}
+            # Bloquear en orden estable evita sobreventas y reduce interbloqueos entre cajas.
+            for product_id in sorted(quantities):
+                cursor.execute('SELECT * FROM productos WHERE id = %s AND estado_id = 1 AND deleted_at IS NULL FOR UPDATE', (product_id,))
+                product = cursor.fetchone()
+                if not product:
+                    raise ValueError(f'Producto {product_id} no disponible')
+                if product['stock'] < quantities[product_id]:
+                    raise ValueError(f"Stock insuficiente para {product['nombre']}")
+                products[product_id] = product
+            details = []
+            subtotal = Decimal('0.00')
+            for product_id, quantity, item in parsed:
+                price = money(item.get('precio_unitario', products[product_id]['precio_venta']), 'Precio')
+                unit_discount = money(item.get('descuento_unitario', 0), 'Descuento unitario')
+                if price <= 0 or unit_discount > price:
+                    raise ValueError('El precio debe ser positivo y el descuento no debe superarlo')
+                subtotal += quantity * (price - unit_discount)
+                details.append((product_id, quantity, price, unit_discount))
+            if discount > subtotal:
+                raise ValueError('El descuento supera el subtotal')
+            tax = money((subtotal - discount) * Decimal('0.18'))
+            if impuestos is not None and money(impuestos, 'Impuestos') != tax:
+                raise ValueError('Los impuestos no coinciden con el IGV del 18%')
+            total = subtotal - discount + tax
+            if total <= 0:
+                raise ValueError('El total debe ser mayor a cero')
+            cursor.execute('INSERT INTO ventas (numero_boleta,cajero_id,subtotal,descuento,impuestos,total,metodo_pago_id,observaciones) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
+                           ('TMP-' + uuid4().hex, cajero_id, subtotal, discount, tax, total, metodo_pago_id, observaciones))
+            sale_id = cursor.lastrowid
+            number = VentaModel.generar_numero_boleta(sale_id)
+            cursor.execute('UPDATE ventas SET numero_boleta = %s WHERE id = %s', (number, sale_id))
+            for product_id, quantity, price, unit_discount in details:
+                cursor.execute('INSERT INTO detalle_venta (venta_id,producto_id,cantidad,precio_unitario,descuento_unitario) VALUES (%s,%s,%s,%s,%s)',
+                               (sale_id, product_id, quantity, price, unit_discount))
+                previous = products[product_id]['stock']
+                current = previous - quantity
+                cursor.execute('UPDATE productos SET stock = %s, updated_at = NOW() WHERE id = %s', (current, product_id))
+                cursor.execute("INSERT INTO movimientos_inventario (producto_id,tipo,cantidad,stock_anterior,stock_nuevo,referencia_id,referencia_tipo,motivo,usuario_id) VALUES (%s,'salida',%s,%s,%s,%s,'venta','Venta realizada',%s)",
+                               (product_id, -quantity, previous, current, sale_id, cajero_id))
+                products[product_id]['stock'] = current
+        return {'venta_id': sale_id, 'numero_boleta': number, 'total': total, 'items': len(details)}
 
-            raise
-    
     @staticmethod
     def obtener_venta(venta_id):
         """Obtiene una venta completa"""
         return VentaModel.obtener_por_id(venta_id)
     
     @staticmethod
-    def listar_ventas(limite=100, offset=0):
+    def listar_ventas(limite=25, offset=0, **filters):
         """Lista ventas con paginación"""
-        return VentaModel.obtener_todas(limite, offset)
+        return VentaModel.listar_pagina(limite, offset, **filters)
     
     @staticmethod
     def obtener_ventas_por_fecha(fecha_inicio, fecha_fin):

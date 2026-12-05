@@ -45,7 +45,7 @@ class CategoriaController:
             categoria_id = CategoriaModel.crear(
                 nombre=data['nombre'],
                 descripcion=data.get('descripcion'),
-                created_by=data.get('created_by')
+                created_by=request.usuario_actual['id']
             )
             
             return success_response(

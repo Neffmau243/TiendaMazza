@@ -1,84 +1,31 @@
-"""
-Password Helper
-Helper para hasheo y verificación de contraseñas
-(Preparado para implementación futura con bcrypt)
-"""
+"""Hash y verificacion de contrasenas con Werkzeug."""
 
-# TODO: Instalar bcrypt cuando esté listo
-# import bcrypt
+from werkzeug.security import check_password_hash, generate_password_hash
 
 
 class PasswordHelper:
-    """Helper para manejo de contraseñas"""
-    
     @staticmethod
     def hash_password(password):
-        """
-        Hashea una contraseña
-        
-        TODO: Implementar con bcrypt
-        
-        Args:
-            password: Contraseña en texto plano
-        
-        Returns:
-            str: Hash de la contraseña
-        """
-        # TEMPORAL - NO SEGURO
-        # Retorna la contraseña tal cual (solo para desarrollo)
-        return password
-        
-        # CUANDO ESTÉ LISTO:
-        # salt = bcrypt.gensalt()
-        # hashed = bcrypt.hashpw(password.encode('utf-8'), salt)
-        # return hashed.decode('utf-8')
-    
+        valid, message = PasswordHelper.validar_fortaleza_password(password)
+        if not valid:
+            raise ValueError(message)
+        return generate_password_hash(password, method='scrypt')
+
     @staticmethod
     def verify_password(password, hashed_password):
-        """
-        Verifica una contraseña contra su hash
-        
-        TODO: Implementar con bcrypt
-        
-        Args:
-            password: Contraseña en texto plano
-            hashed_password: Hash almacenado
-        
-        Returns:
-            bool: True si coincide
-        """
-        # TEMPORAL - NO SEGURO
-        # Comparación directa (solo para desarrollo)
-        return password == hashed_password
-        
-        # CUANDO ESTÉ LISTO:
-        # return bcrypt.checkpw(
-        #     password.encode('utf-8'),
-        #     hashed_password.encode('utf-8')
-        # )
-    
+        if not isinstance(password, str) or not PasswordHelper.is_hash(hashed_password):
+            return False
+        try:
+            return check_password_hash(hashed_password, password)
+        except (ValueError, TypeError):
+            return False
+
+    @staticmethod
+    def is_hash(value):
+        return isinstance(value, str) and value.startswith(('scrypt:', 'pbkdf2:')) and value.count('$') == 2
+
     @staticmethod
     def validar_fortaleza_password(password):
-        """
-        Valida la fortaleza de una contraseña
-        
-        Args:
-            password: Contraseña a validar
-        
-        Returns:
-            tuple: (bool es_valida, str mensaje)
-        """
-        if len(password) < 6:
-            return False, "La contraseña debe tener al menos 6 caracteres"
-        
-        # Aquí puedes agregar más validaciones
-        # - Al menos una mayúscula
-        # - Al menos un número
-        # - Al menos un carácter especial
-        # etc.
-        
-        return True, "Contraseña válida"
-
-
-# Para cuando implementes bcrypt, agrega a requirements.txt:
-# bcrypt==4.1.2
+        if not isinstance(password, str) or not 6 <= len(password) <= 256:
+            return False, 'La contrasena debe tener entre 6 y 256 caracteres'
+        return True, ''

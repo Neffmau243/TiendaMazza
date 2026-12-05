@@ -32,9 +32,6 @@ class UsuarioModel:
     @staticmethod
     def obtener_por_id(usuario_id):
         """Obtiene un usuario por ID"""
-        # Primero busca en cache
-        if usuario_id in UsuarioModel._usuarios_activos:
-            return UsuarioModel._usuarios_activos[usuario_id]
         
         query = """
             SELECT u.*, r.nombre as rol_nombre, e.nombre as estado_nombre
@@ -45,9 +42,6 @@ class UsuarioModel:
         """
         usuario = Database.execute_query(query, (usuario_id,), fetch_one=True)
         
-        # Guardar en cache si está activo
-        if usuario and usuario['estado_id'] == 1:
-            UsuarioModel._usuarios_activos[usuario_id] = usuario
         
         return usuario
     

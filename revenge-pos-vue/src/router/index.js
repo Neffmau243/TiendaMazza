@@ -37,7 +37,7 @@ const routes = [
     meta: { 
       requiresAuth: true,
       roles: [1, 2, 3],
-      title: 'Dashboard',
+      title: 'Resumen',
       icon: 'fa-home'
     }
   },
@@ -114,7 +114,7 @@ const routes = [
     meta: { 
       requiresAuth: true,
       roles: [1],
-      title: 'Usuarios',
+      title: 'Equipo',
       icon: 'fa-users'
     }
   },
@@ -172,7 +172,7 @@ router.beforeEach((to, from, next) => {
     return
   }
 
-  document.title = `${to.meta.title || 'Revenge POS'} - Revenge POS`
+  document.title = `${to.meta.title || 'TiendaMazza'} - TiendaMazza`
   next()
 })
 

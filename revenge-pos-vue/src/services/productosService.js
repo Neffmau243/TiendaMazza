@@ -88,14 +88,20 @@ export const productosService = {
    */
   async buscar(codigo) {
     try {
-      const response = await api.get(`/productos/buscar?codigo=${codigo}`)
-      return { success: true, data: response.data.data || response.data }
+      const response = await api.get('/productos/buscar', { params: { codigo } })
+      const product = response.data.data
+      return product ? { success: true, data: product } : { success: false, message: 'Producto no encontrado' }
     } catch (error) {
       return { 
         success: false, 
         message: error.response?.data?.message || 'Producto no encontrado' 
       }
     }
+  },
+
+  async buscarPorNombre(nombre, signal) {
+    const response = await api.get('/productos/buscar', { params: { nombre }, signal })
+    return response.data.data || []
   },
 
   /**

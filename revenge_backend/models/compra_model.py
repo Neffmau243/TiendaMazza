@@ -142,3 +142,32 @@ class CompraModel:
     def limpiar_cola_pendientes():
         """Limpia la cola de compras pendientes"""
         CompraModel._cola_compras_pendientes.clear()
+
+    @staticmethod
+    def listar_pagina(limite=25, offset=0, fecha_inicio=None, fecha_fin=None, buscar='', **filters):
+        from utils.validation import integer, date_range
+        limite = min(integer(limite, 'Limite'), 1000)
+        offset = integer(offset, 'Offset', minimum=0)
+        date_range(fecha_inicio, fecha_fin)
+        conditions = []
+        params = []
+        if fecha_inicio:
+            conditions.append('c.fecha >= %s')
+            params.append(fecha_inicio)
+        if fecha_fin:
+            conditions.append('c.fecha < DATE_ADD(%s, INTERVAL 1 DAY)')
+            params.append(fecha_fin)
+        if buscar:
+            conditions.append('(c.numero_factura LIKE %s OR p.nombre LIKE %s)')
+            params.extend(['%' + buscar + '%'] * 2)
+        for name, column in {'proveedor': 'c.proveedor_id'}.items():
+            if filters.get(name):
+                conditions.append(column + ' = %s')
+                params.append(integer(filters[name], name))
+        where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
+        source = ' FROM compras c INNER JOIN proveedores p ON c.proveedor_id = p.id INNER JOIN usuarios u ON c.usuario_id = u.id'
+        with Database.get_cursor() as cursor:
+            cursor.execute('SELECT COUNT(*) AS total, COALESCE(SUM(c.total), 0) AS monto_total' + source + where, params)
+            totals = cursor.fetchone()
+            cursor.execute('SELECT c.*, p.nombre AS proveedor_nombre, u.nombre AS usuario_nombre' + source + where + ' ORDER BY c.fecha DESC, c.id DESC LIMIT %s OFFSET %s', params + [limite, offset])
+            return {'items': cursor.fetchall(), 'pagination': {**totals, 'limite': limite, 'offset': offset}}

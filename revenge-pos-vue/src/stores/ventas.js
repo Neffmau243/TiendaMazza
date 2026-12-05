@@ -2,6 +2,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { ventasService } from '@/services/ventasService'
+import { localDate } from '@/utils/formatters'
 
 export const useVentasStore = defineStore('ventas', () => {
   // State
@@ -9,6 +10,8 @@ export const useVentasStore = defineStore('ventas', () => {
   const loading = ref(false)
   const error = ref(null)
   const currentVenta = ref(null)
+  const pagination = ref({ total: 0, monto_total: 0, limite: 25, offset: 0 })
+  const resumenHoy = ref({ cantidad: 0, total: 0, ventas: [] })
   const filters = ref({
     fechaInicio: null,
     fechaFin: null,
@@ -17,24 +20,7 @@ export const useVentasStore = defineStore('ventas', () => {
   })
 
   // Getters
-  const ventasDelDia = computed(() => {
-    const hoy = new Date().toISOString().split('T')[0]
-    const ventasHoy = ventas.value.filter(v => {
-      if (!v.fecha) return false
-      try {
-        const fechaVenta = new Date(v.fecha).toISOString().split('T')[0]
-        return fechaVenta === hoy
-      } catch {
-        return false
-      }
-    })
-    
-    return {
-      cantidad: ventasHoy.length,
-      total: ventasHoy.reduce((sum, v) => sum + v.total, 0),
-      ventas: ventasHoy
-    }
-  })
+  const ventasDelDia = computed(() => resumenHoy.value)
 
   const ventasPorMetodoPago = computed(() => {
     const agrupadas = {}
@@ -47,7 +33,7 @@ export const useVentasStore = defineStore('ventas', () => {
         }
       }
       agrupadas[metodo].cantidad++
-      agrupadas[metodo].total += venta.total
+      agrupadas[metodo].total += Number(venta.total)
     })
     return agrupadas
   })
@@ -55,7 +41,7 @@ export const useVentasStore = defineStore('ventas', () => {
   const totalVentas = computed(() => ventas.value.length)
 
   const montoTotalVentas = computed(() => {
-    return ventas.value.reduce((sum, v) => sum + v.total, 0)
+    return ventas.value.reduce((sum, v) => sum + Number(v.total), 0)
   })
 
   // Actions
@@ -67,6 +53,7 @@ export const useVentasStore = defineStore('ventas', () => {
       const response = await ventasService.getAll(filtros || filters.value)
       if (response.success) {
         ventas.value = response.data
+        pagination.value = response.pagination
       } else {
         error.value = response.message
       }
@@ -102,7 +89,7 @@ export const useVentasStore = defineStore('ventas', () => {
     try {
       const response = await ventasService.create(data)
       if (response.success) {
-        ventas.value.unshift(response.data)
+        await fetchVentasHoy()
         return { success: true, data: response.data }
       }
       return { success: false, message: response.message }
@@ -114,11 +101,22 @@ export const useVentasStore = defineStore('ventas', () => {
   }
 
   const fetchVentasHoy = async () => {
-    const hoy = new Date().toISOString().split('T')[0]
-    return await fetchVentas({
-      fechaInicio: hoy,
-      fechaFin: hoy
-    })
+    loading.value = true
+    error.value = null
+    try {
+      const hoy = localDate()
+      const response = await ventasService.getAll({ fechaInicio: hoy, fechaFin: hoy, limite: 5 })
+      if (!response.success) throw new Error(response.message)
+      resumenHoy.value = {
+        cantidad: Number(response.pagination.total),
+        total: Number(response.pagination.monto_total),
+        ventas: response.data
+      }
+    } catch (err) {
+      error.value = err.message
+    } finally {
+      loading.value = false
+    }
   }
 
   const setFilters = (newFilters) => {
@@ -140,6 +138,7 @@ export const useVentasStore = defineStore('ventas', () => {
     loading,
     error,
     currentVenta,
+    pagination,
     filters,
     // Getters
     ventasDelDia,

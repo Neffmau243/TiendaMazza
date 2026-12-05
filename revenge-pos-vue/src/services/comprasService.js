@@ -1,5 +1,6 @@
 // services/comprasService.js
 import api from './api'
+import { transactionParams } from '../utils/transactionParams'
 
 export const comprasService = {
   /**
@@ -8,19 +9,9 @@ export const comprasService = {
    */
   async getAll(filtros = null) {
     try {
-      let url = '/compras'
-      if (filtros) {
-        const params = new URLSearchParams()
-        if (filtros.fechaInicio) params.append('fecha_desde', filtros.fechaInicio)
-        if (filtros.fechaFin) params.append('fecha_hasta', filtros.fechaFin)
-        if (filtros.proveedor) params.append('proveedor', filtros.proveedor)
-        
-        const queryString = params.toString()
-        if (queryString) url += `?${queryString}`
-      }
-      
-      const response = await api.get(url)
-      return { success: true, data: response.data.data || response.data }
+      const params = transactionParams(filtros || {})
+      const response = await api.get('/compras', { params })
+      return { success: true, data: response.data.data, pagination: response.data.pagination }
     } catch (error) {
       return { 
         success: false, 

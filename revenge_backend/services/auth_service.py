@@ -7,6 +7,8 @@ Principios SOLID aplicados:
 """
 
 from models.usuario_model import UsuarioModel
+from utils.password_helper import PasswordHelper
+from utils.auth import create_token
 from datetime import datetime, timedelta
 import os
 
@@ -18,7 +20,6 @@ class AuthService:
     def login(email, password):
         """
         Autentica un usuario
-        Por ahora sin hash (según solicitud del usuario)
         
         Returns:
             dict: Información del usuario o None
@@ -32,13 +33,9 @@ class AuthService:
         if usuario['estado_id'] != 1:
             raise Exception("Usuario inactivo")
         
-        # TODO: Implementar verificación de hash cuando esté listo
-        # Por ahora comparación simple (TEMPORAL - NO SEGURO)
-        if usuario['password_hash'] != password:
+        if not PasswordHelper.verify_password(password, usuario['password_hash']):
             return None
         
-        # Agregar al cache de usuarios activos
-        UsuarioModel.agregar_a_cache(usuario['id'], usuario)
         
         # Retornar información del usuario (sin password)
         return {
@@ -47,7 +44,8 @@ class AuthService:
             'email': usuario['email'],
             'rol_id': usuario['rol_id'],
             'rol_nombre': usuario['rol_nombre'],
-            'estado': usuario['estado_nombre']
+            'estado': usuario['estado_nombre'],
+            'token': create_token(usuario)
         }
     
     @staticmethod
@@ -62,9 +60,9 @@ class AuthService:
         if UsuarioModel.verificar_email_existe(email):
             raise Exception("El email ya está registrado")
         
-        # TODO: Implementar hash de contraseña
-        # Por ahora guarda directamente (TEMPORAL - NO SEGURO)
-        password_hash = password
+        if rol_id not in (1, 2, 3):
+            raise ValueError('Rol invalido')
+        password_hash = PasswordHelper.hash_password(password)
         
         # Crear usuario
         usuario_id = UsuarioModel.crear(
@@ -136,19 +134,17 @@ class AuthService:
     def cambiar_password(usuario_id, password_actual, password_nueva):
         """
         Cambia la contraseña de un usuario
-        TODO: Implementar con hash
         """
         usuario = UsuarioModel.obtener_por_id(usuario_id)
         
         if not usuario:
             raise Exception("Usuario no encontrado")
         
-        # TODO: Verificar password actual con hash
-        if usuario['password_hash'] != password_actual:
+        if not PasswordHelper.verify_password(password_actual, usuario['password_hash']):
             raise Exception("Contraseña actual incorrecta")
         
         # TODO: Hashear nueva contraseña
-        password_hash = password_nueva
+        password_hash = PasswordHelper.hash_password(password_nueva)
         
         # Actualizar
         return UsuarioModel.actualizar(usuario_id, password_hash=password_hash)

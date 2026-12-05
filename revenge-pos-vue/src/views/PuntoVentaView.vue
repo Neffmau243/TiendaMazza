@@ -1,409 +1,52 @@
-<!-- views/PuntoVentaView.vue -->
-<template>
-  <div class="punto-venta">
-    <div class="pos-grid">
-      <!-- Panel Izquierdo: Búsqueda de Productos -->
-      <BaseCard title="Buscar Producto">
-        <div class="search-section">
-          <BaseInput
-            v-model="codigoBarras"
-            type="text"
-            placeholder="Escanear código de barras o buscar..."
-            icon="fa-search"
-            @keyup.enter="buscarProducto"
-            ref="barcodeInput"
-          />
-          <BaseButton
-            @click="buscarProducto"
-            variant="primary"
-            icon="fa-search"
-          >
-            Buscar
-          </BaseButton>
-          <BarcodeScanner @code-scanned="onCodeScanned" />
-        </div>
-
-        <div v-if="productoEncontrado" class="producto-info">
-          <h3>{{ productoEncontrado.nombre }}</h3>
-          <p class="producto-precio">
-            Precio: {{ formatCurrency(productoEncontrado.precio_venta) }}
-          </p>
-          <p class="producto-stock">
-            Stock disponible: {{ productoEncontrado.stock }}
-          </p>
-          <BaseButton
-            @click="agregarAlCarrito"
-            variant="success"
-            icon="fa-plus"
-            block
-          >
-            Agregar al Carrito
-          </BaseButton>
-        </div>
-
-        <div v-else-if="searchError" class="error-message">
-          {{ searchError }}
-        </div>
-      </BaseCard>
-
-      <!-- Panel Derecho: Carrito -->
-      <BaseCard>
-        <template #header>
-          <div class="cart-header">
-            <h3>Carrito</h3>
-            <span class="item-count">{{ cartStore.itemCount }} items</span>
-          </div>
-        </template>
-
-        <div class="cart-items">
-          <div v-if="cartStore.isEmpty" class="empty-cart">
-            <i class="fas fa-shopping-cart"></i>
-            <p>El carrito está vacío</p>
-          </div>
-          <CarritoItem
-            v-for="item in cartStore.items"
-            :key="item.producto_id"
-            :item="item"
-            @update-quantity="updateQuantity"
-            @remove="removeItem"
-          />
-        </div>
-
-        <div v-if="!cartStore.isEmpty" class="cart-summary">
-          <div class="cart-totals">
-            <div class="total-row">
-              <span>Subtotal:</span>
-              <span>{{ formatCurrency(cartStore.subtotal) }}</span>
-            </div>
-            <div class="total-row">
-              <span>IVA (18%):</span>
-              <span>{{ formatCurrency(cartStore.iva) }}</span>
-            </div>
-            <div class="total-row total">
-              <span>Total:</span>
-              <span>{{ formatCurrency(cartStore.total) }}</span>
-            </div>
-          </div>
-
-          <div class="payment-section">
-            <label>Método de Pago:</label>
-            <select v-model="metodoPago" class="payment-select">
-              <option value="">Seleccionar...</option>
-              <option value="1">Efectivo</option>
-              <option value="2">Tarjeta</option>
-              <option value="3">Yape</option>
-              <option value="4">Transferencia</option>
-            </select>
-          </div>
-
-          <div class="cart-actions">
-            <BaseButton
-              @click="limpiarCarrito"
-              variant="danger"
-              icon="fa-trash"
-            >
-              Limpiar
-            </BaseButton>
-            <BaseButton
-              @click="procesarVenta"
-              variant="primary"
-              icon="fa-check"
-              :loading="processing"
-              :disabled="!metodoPago"
-            >
-              Procesar Venta
-            </BaseButton>
-          </div>
-        </div>
-      </BaseCard>
-    </div>
-  </div>
-</template>
-
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useCartStore } from '@/stores/cart'
 import { useProductosStore } from '@/stores/productos'
+import { useCategoriasStore } from '@/stores/categorias'
 import { useVentasStore } from '@/stores/ventas'
-import { useAuthStore } from '@/stores/auth'
 import { useToast } from '@/composables/useToast'
-import BaseCard from '@/components/common/BaseCard.vue'
+import { filterProducts } from '@/utils/catalog'
+import { formatCurrency } from '@/utils/formatters'
 import BaseInput from '@/components/common/BaseInput.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import CarritoItem from '@/components/ventas/CarritoItem.vue'
 import BarcodeScanner from '@/components/ventas/BarcodeScanner.vue'
-import { formatCurrency } from '@/utils/formatters'
-
-const cartStore = useCartStore()
-const productosStore = useProductosStore()
-const ventasStore = useVentasStore()
-const authStore = useAuthStore()
-const toast = useToast()
-
-const codigoBarras = ref('')
-const productoEncontrado = ref(null)
-const searchError = ref('')
-const metodoPago = ref('')
-const processing = ref(false)
-const barcodeInput = ref(null)
-
-// Función para manejar código escaneado desde la cámara
-const onCodeScanned = (code) => {
-  codigoBarras.value = code
-  toast.info(`Código escaneado: ${code}`)
-  buscarProducto()
-}
-
-const buscarProducto = async () => {
-  if (!codigoBarras.value.trim()) return
-
-  searchError.value = ''
-  productoEncontrado.value = null
-
-  const result = await productosStore.buscarProducto(codigoBarras.value)
-  
-  if (result.success) {
-    productoEncontrado.value = result.data
-    toast.success('Producto encontrado')
-  } else {
-    searchError.value = 'Producto no encontrado'
-    toast.error('Producto no encontrado')
-  }
-  
-  codigoBarras.value = ''
-}
-
-const agregarAlCarrito = () => {
-  if (!productoEncontrado.value) return
-
-  const result = cartStore.addItem(productoEncontrado.value, 1)
-  
-  if (result.success) {
-    toast.success('Producto agregado al carrito')
-    productoEncontrado.value = null
-    searchError.value = ''
-    barcodeInput.value?.focus()
-  } else {
-    toast.error(result.message)
-  }
-}
-
-const updateQuantity = (productoId, cantidad) => {
-  const result = cartStore.updateQuantity(productoId, cantidad)
-  if (!result.success) {
-    toast.error(result.message)
-  }
-}
-
-const removeItem = (productoId) => {
-  cartStore.removeItem(productoId)
-  toast.info('Producto eliminado del carrito')
-}
-
-const limpiarCarrito = () => {
-  if (confirm('¿Está seguro de limpiar el carrito?')) {
-    cartStore.clearCart()
-    metodoPago.value = ''
-    toast.info('Carrito limpiado')
-  }
-}
-
-const procesarVenta = async () => {
-  if (!metodoPago.value) {
-    toast.error('Seleccione un método de pago')
-    return
-  }
-
-  processing.value = true
-
-  const ventaData = {
-    cajero_id: authStore.user.id,
-    metodo_pago_id: parseInt(metodoPago.value),
-    items: cartStore.getCartData().items
-  }
-
-  const result = await ventasStore.createVenta(ventaData)
-
-  if (result.success) {
-    toast.success(`Venta procesada: ${result.data.numero_boleta}`)
-    cartStore.clearCart()
-    metodoPago.value = ''
-    barcodeInput.value?.focus()
-  } else {
-    toast.error(result.message || 'Error al procesar la venta')
-  }
-
-  processing.value = false
-}
-
-onMounted(() => {
-  barcodeInput.value?.focus()
-})
+import PaginationControls from '@/components/common/PaginationControls.vue'
+const cart=useCartStore(),products=useProductosStore(),categories=useCategoriasStore(),sales=useVentasStore(),toast=useToast()
+const query=ref(''),category=ref(''),page=ref(1),payment=ref(1),processing=ref(false),searching=ref(false),searchError=ref(''),barcodeInput=ref(null)
+const paymentMethods=[
+  {id:1,name:'Efectivo',description:'Billetes y monedas',icon:'fa-money-bill-wave'},
+  {id:2,name:'Tarjeta',description:'Débito o crédito',icon:'fa-credit-card'},
+  {id:3,name:'Transferencia',description:'Pago bancario',icon:'fa-building-columns'}
+]
+const matches=computed(()=>filterProducts(products.productos,query.value,category.value))
+const visible=computed(()=>matches.value.slice((page.value-1)*12,page.value*12))
+watch([query,category],()=>{page.value=1;searchError.value=''})
+const add=product=>{const result=cart.addItem(product);if(!result.success)toast.error(result.message);else toast.success(`${product.nombre} agregado`)}
+const findCode=async code=>{searching.value=true;searchError.value='';try{const result=await products.buscarProducto(code);if(result.success)add(result.data);else searchError.value='No encontramos ese código. Prueba con el nombre del producto.'}finally{searching.value=false}}
+const searchEnter=()=>{const exact=products.productos.find(product=>product.codigo_barras===query.value.trim());if(exact){add(exact);query.value=''}else if(matches.value.length===1)add(matches.value[0]);else if(/^\d{8,14}$/.test(query.value.trim()))findCode(query.value.trim())}
+const updateQuantity=(id,quantity)=>{const result=cart.updateQuantity(id,quantity);if(!result.success)toast.error(result.message)}
+const clear=()=>{if(confirm('¿Vaciar los productos de esta venta?'))cart.clearCart()}
+const submit=async()=>{if(processing.value||cart.isEmpty)return;processing.value=true;try{const result=await sales.createVenta({metodo_pago_id:payment.value,items:cart.getCartData().items});if(result.success){toast.success(`Venta ${result.data.numero_boleta} registrada`);cart.clearCart();payment.value=1;await products.fetchProductos();barcodeInput.value?.focus()}else toast.error(result.message||'No se pudo registrar la venta')}finally{processing.value=false}}
+onMounted(async()=>{await Promise.all([products.fetchProductos(),categories.fetchCategorias()]);barcodeInput.value?.focus()})
 </script>
 
+<template>
+  <div class="punto-venta"><div class="page-header"><div><h1>Punto de venta</h1><p>Busca, agrega y registra. Todo listo para la siguiente venta.</p></div><router-link to="/ventas" class="text-link">Ver historial <i class="fas fa-arrow-right" aria-hidden="true"></i></router-link></div>
+    <a v-if="!cart.isEmpty" href="#current-sale" class="mobile-cart-jump"><span><i class="fas fa-basket-shopping" aria-hidden="true"></i> Ver venta ({{ cart.totalItems }})</span><strong>{{ formatCurrency(cart.total) }} <i class="fas fa-arrow-down" aria-hidden="true"></i></strong></a>
+    <div class="pos-grid"><section class="catalog-panel" aria-label="Catálogo para venta"><div class="pos-toolbar"><BaseInput ref="barcodeInput" v-model="query" placeholder="Buscar nombre o escanear código…" icon="fa-search" @enter="searchEnter" /><BarcodeScanner @code-scanned="findCode" /></div><div class="catalog-filters"><label><span class="sr-only">Categoría de productos</span><select v-model="category" class="form-select"><option value="">Todas las categorías</option><option v-for="item in categories.categorias" :key="item.id" :value="item.id">{{ item.nombre }}</option></select></label><span>{{ matches.length }} productos</span></div><p v-if="searchError" role="alert" class="error-message">{{ searchError }}</p><p v-if="products.error" role="alert" class="error-message">No se pudo cargar el catálogo. Recarga la página.</p><div v-if="products.loading || searching" class="product-grid" aria-label="Cargando catálogo"><div v-for="n in 6" :key="n" class="product-skeleton"></div></div><div v-else class="product-grid"><button v-for="product in visible" :key="product.id" class="product-tile" :disabled="!Number(product.stock) || processing" :aria-label="`Agregar ${product.nombre}, ${formatCurrency(product.precio_venta)}, ${product.stock} unidades disponibles`" @click="add(product)"><span class="tile-category">{{ product.categoria_nombre }}</span><strong class="tile-name">{{ product.nombre }}</strong><span class="tile-code">{{ product.codigo_barras }}</span><span class="tile-bottom"><strong>{{ formatCurrency(product.precio_venta) }}</strong><span :class="['tile-stock',{'tile-stock-low':product.stock<=product.stock_minimo}]">{{ Number(product.stock)?`${product.stock} u.`:'Agotado' }}</span></span><span v-if="Number(product.stock)" class="tile-add" aria-hidden="true"><i class="fas fa-plus"></i></span></button></div><div v-if="!products.loading && !matches.length" class="empty-state"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><p>No encontramos productos con esa búsqueda.</p><button class="text-link" @click="query='';category=''">Mostrar todo el catálogo</button></div><PaginationControls v-if="matches.length>12" :page="page" :total="matches.length" :page-size="12" :loading="processing" @change="page=$event" /></section>
+      <section id="current-sale" tabindex="-1" class="cart-panel card" aria-labelledby="cart-heading"><div class="card-header"><h2 id="cart-heading">Venta actual <span class="cart-count">{{ cart.totalItems }}</span></h2><button class="cart-clear" :disabled="cart.isEmpty || processing" @click="clear">Vaciar</button></div><div class="cart-body"><div v-if="cart.isEmpty" class="cart-empty"><i class="fas fa-basket-shopping" aria-hidden="true"></i><h3>Empecemos una venta</h3><p>Agrega un producto del catálogo o escanea su código.</p></div><div v-else class="cart-items"><CarritoItem v-for="item in cart.items" :key="item.producto_id" :item="item" :disabled="processing" @update-quantity="updateQuantity" @remove="cart.removeItem" /></div></div><div class="cart-checkout"><div class="total-row"><span>Subtotal</span><span>{{ formatCurrency(cart.subtotal) }}</span></div><div class="total-row"><span>IGV (18%)</span><span>{{ formatCurrency(cart.iva) }}</span></div><div class="total-row total"><span>Total</span><span>{{ formatCurrency(cart.total) }}</span></div><fieldset class="payment-section"><legend>¿Cómo paga tu cliente?</legend><div class="payment-options"><label v-for="method in paymentMethods" :key="method.id" class="payment-option" :class="{selected:payment===method.id,disabled:processing}"><input v-model="payment" type="radio" name="payment-method" :value="method.id" :disabled="processing" :aria-label="method.name"/><span class="payment-icon"><i :class="['fas',method.icon]" aria-hidden="true"></i></span><span class="payment-copy"><strong>{{ method.name }}</strong><small>{{ method.description }}</small></span><span class="payment-check" aria-hidden="true"><i v-if="payment===method.id" class="fas fa-check"></i></span></label></div></fieldset><BaseButton class="checkout-submit" block :disabled="cart.isEmpty" :loading="processing" :icon="cart.isEmpty?'fa-basket-shopping':'fa-check'" aria-describedby="checkout-help" @click="submit"><span>{{ processing?'Registrando…':cart.isEmpty?'Agrega un producto':'Registrar venta' }}</span><strong v-if="!cart.isEmpty && !processing">{{ formatCurrency(cart.total) }}</strong><i v-if="!cart.isEmpty && !processing" class="fas fa-arrow-right" aria-hidden="true"></i></BaseButton><p id="checkout-help" class="checkout-note"><i :class="['fas',cart.isEmpty?'fa-circle-info':'fa-box']" aria-hidden="true"></i>{{ cart.isEmpty?'Agrega productos para registrar la venta.':'El stock se actualiza al registrar la venta.' }}</p></div></section>
+    </div>
+  </div>
+</template>
+
 <style scoped>
-.punto-venta {
-  max-width: 1400px;
-  margin: 0 auto;
-}
+.mobile-cart-jump{display:none}
+@media(max-width:820px){.mobile-cart-jump{position:sticky;top:8px;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:12px 16px;margin-bottom:16px;border-radius:8px;background:#fff;border:1px solid var(--color-border);color:var(--color-action);font-size:13px}.mobile-cart-jump span,.mobile-cart-jump strong{display:flex;align-items:center;gap:8px}.mobile-cart-jump strong{font-weight:600;white-space:nowrap}#current-sale{scroll-margin-top:72px}}
 
-.pos-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.5rem;
-}
-
-.search-section {
-  display: flex;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-  flex-wrap: wrap;
-  align-items: flex-start;
-}
-
-.search-section > :first-child {
-  flex: 1;
-  min-width: 200px;
-}
-
-.producto-info {
-  padding: 1.5rem;
-  background: #f5f5f5;
-  border-radius: var(--border-radius);
-}
-
-.producto-info h3 {
-  margin: 0 0 1rem 0;
-  color: var(--color-texto);
-}
-
-.producto-precio {
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--color-azul);
-  margin: 0.5rem 0;
-}
-
-.producto-stock {
-  color: #666;
-  margin: 0.5rem 0 1rem 0;
-}
-
-.error-message {
-  padding: 1rem;
-  background: #fee;
-  color: #c33;
-  border-radius: var(--border-radius);
-  text-align: center;
-}
-
-.cart-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-}
-
-.cart-header h3 {
-  margin: 0;
-}
-
-.item-count {
-  background: var(--color-azul);
-  color: white;
-  padding: 0.25rem 0.75rem;
-  border-radius: 12px;
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.cart-items {
-  max-height: 400px;
-  overflow-y: auto;
-  margin-bottom: 1rem;
-}
-
-.empty-cart {
-  text-align: center;
-  padding: 3rem 1rem;
-  color: #999;
-}
-
-.empty-cart i {
-  font-size: 3rem;
-  margin-bottom: 1rem;
-}
-
-.cart-summary {
-  border-top: 2px solid #eee;
-  padding-top: 1rem;
-}
-
-.cart-totals {
-  margin-bottom: 1rem;
-}
-
-.total-row {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.5rem 0;
-  font-size: 1rem;
-}
-
-.total-row.total {
-  font-size: 1.5rem;
-  font-weight: bold;
-  color: var(--color-azul);
-  border-top: 2px solid var(--color-azul);
-  padding-top: 1rem;
-  margin-top: 0.5rem;
-}
-
-.payment-section {
-  margin-bottom: 1rem;
-}
-
-.payment-section label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: 500;
-  color: var(--color-texto);
-}
-
-.payment-select {
-  width: 100%;
-  padding: 0.75rem;
-  border: 2px solid #e0e0e0;
-  border-radius: var(--border-radius);
-  font-size: 1rem;
-}
-
-.cart-actions {
-  display: flex;
-  gap: 1rem;
-}
-
-@media (max-width: 1024px) {
-  .pos-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .search-section {
-    flex-direction: column;
-  }
-
-  .cart-items {
-    max-height: 300px;
-  }
-}
-
-@media (max-width: 767px) {
-  .cart-actions {
-    flex-direction: column;
-  }
-
-  .total-row.total {
-    font-size: 1.25rem;
-  }
-}
+.pos-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}.catalog-panel{min-width:0}.pos-toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px}.pos-toolbar>.base-input{flex:1}.catalog-filters{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px}.catalog-filters label{max-width:240px;flex:1}.catalog-filters select{font-size:12px;height:38px}.catalog-filters>span{font-size:12px;color:var(--color-text-light);white-space:nowrap}.product-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.product-tile{min-width:0;text-align:left;border:1px solid var(--color-border);background:#fff;border-radius:10px;padding:16px 14px;display:flex;flex-direction:column;position:relative;min-height:186px;transition:border-color 160ms,background-color 160ms}.product-tile:hover:not(:disabled){border-color:#e6b6b6;background:#fffafa}.tile-category{font-size:12px;color:#707070;margin-bottom:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:16px}.tile-name{font-size:12px;font-weight:600;line-height:1.55;max-width:24ch;padding-right:10px}.tile-code{font-size:12px;color:var(--color-text-light);margin:7px 0 18px;font-variant-numeric:tabular-nums}.tile-bottom{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-top:auto}.tile-bottom>strong{font-size:17px;font-weight:600;letter-spacing:-.4px;font-variant-numeric:tabular-nums;white-space:nowrap}.tile-stock{font-size:12px;color:#3e654a;background:#eef4e8;padding:3px 5px;border-radius:4px;white-space:nowrap}.tile-stock-low{background:#fff2eb;color:#82551b}.tile-add{position:absolute;right:12px;top:12px;color:#888888;font-size:12px}.product-tile:disabled{background:#f3f3f3;color:#777777}.product-tile:disabled .tile-bottom>strong{color:#666666}.product-skeleton{height:186px;background:#eeeeee;border-radius:10px}.cart-panel{position:sticky;top:24px}.cart-panel .card-header{padding:18px 20px}.cart-panel h2{font-size:14px}.cart-count{font-size:12px;padding:3px 7px;background:#f2f2f2;border-radius:5px;margin-left:5px}.cart-clear{font-size:12px;background:transparent;border:0;color:var(--color-text-light);min-height:36px;padding:8px}.cart-clear:disabled{opacity:.4}.cart-body{padding:0 20px}.cart-empty{text-align:center;padding:42px 12px 46px}.cart-empty>i{font-size:24px;color:#999999;margin-bottom:16px}.cart-empty h3{font-size:13px;margin-bottom:8px}.cart-empty p{font-size:12px;color:var(--color-text-light);max-width:25ch;margin:auto}.cart-checkout{padding:20px;background:#fafafa;border-top:1px solid var(--color-border);border-radius:0 0 11px 11px}.total-row{font-size:12px;color:var(--color-text-light)}.total-row.total{font-size:23px;color:var(--color-text);padding-top:16px}.payment-section{border:0;margin:24px 0 20px;padding:0;min-width:0}.payment-section legend{font-size:13px;font-weight:600;margin-bottom:12px}.payment-options{display:grid;gap:8px}.payment-option{position:relative;display:flex;align-items:center;gap:12px;min-height:66px;padding:11px 12px;border:1px solid var(--color-border);border-radius:9px;background:#fff;cursor:pointer;transition:background-color 140ms,border-color 140ms}.payment-option:hover:not(.disabled){border-color:#bcbcbc;background:#fcfcfc}.payment-option.selected{background:var(--color-primary-soft);border-color:var(--color-action)}.payment-option.selected:hover{background:#ffe8e8;border-color:var(--color-action)}.payment-option input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:inherit}.payment-option:has(input:focus-visible){outline:3px solid #d9000066;outline-offset:3px}.payment-option.disabled{cursor:wait;opacity:.6}.payment-icon{width:38px;height:38px;display:grid;place-items:center;background:#f3f3f3;color:#666;border-radius:8px;font-size:17px;flex-shrink:0;pointer-events:none}.selected .payment-icon{background:#fff;color:var(--color-action)}.payment-copy{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;pointer-events:none}.payment-copy strong{font-size:13px;font-weight:600;line-height:1.4}.payment-copy small{font-size:11px;color:var(--color-text-light);line-height:1.4}.selected .payment-copy strong{color:var(--color-action)}.payment-check{display:grid;place-items:center;width:20px;height:20px;border:1.5px solid #ccc;border-radius:50%;flex-shrink:0;background:#fff;pointer-events:none}.selected .payment-check{background:var(--color-action);border-color:var(--color-action);color:#fff;font-size:10px}.cart-checkout>.checkout-submit{min-height:50px;padding:12px 14px;font-size:13px}.checkout-submit :deep(>span){display:flex;align-items:center;gap:10px;flex:1;min-width:0}.checkout-submit :deep(>span>strong){margin-left:auto;font-size:14px;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}.checkout-submit :deep(>span>i){font-size:12px}.cart-checkout>.checkout-submit:disabled:not(.btn-loading){background:#ebebeb;color:#666;opacity:1;border-color:#e1e1e1}.checkout-note{font-size:11px;color:var(--color-text-light);margin-top:12px;display:flex;gap:7px;justify-content:center;align-items:flex-start;text-align:left;line-height:1.5}.checkout-note>i{font-size:11px;margin-top:3px;flex-shrink:0}
+@media(min-width:1600px){.product-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1250px){.pos-grid{grid-template-columns:minmax(0,1fr) 305px;gap:18px}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:820px){.pos-grid{grid-template-columns:1fr}.product-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.cart-panel{position:static}.cart-body{padding-inline:20px}.payment-options{max-width:100%}}
+@media(max-width:600px){.product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.product-tile{min-height:178px;padding:14px 12px}.tile-category{font-size:12px;max-width:22ch}.tile-name{font-size:12px}.tile-bottom>strong{font-size:16px}.tile-stock{font-size:12px}.pos-toolbar{flex-wrap:wrap}.pos-toolbar>.base-input{min-width:200px}.cart-empty{padding-block:28px}}
 </style>

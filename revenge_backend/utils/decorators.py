@@ -5,7 +5,7 @@ Aplica principio Dependency Inversion
 
 from functools import wraps
 from flask import request
-from utils.error_handler import UnauthorizedError, ForbiddenError
+from utils.error_handler import BadRequestError, UnauthorizedError, ForbiddenError
 
 
 def validar_json(f):
@@ -22,7 +22,9 @@ def validar_json(f):
     @wraps(f)
     def decorator(*args, **kwargs):
         if not request.is_json:
-            raise UnauthorizedError("El contenido debe ser JSON")
+            raise BadRequestError("El contenido debe ser JSON")
+        if not isinstance(request.get_json(), dict):
+            raise BadRequestError("Se esperaba un objeto JSON")
         return f(*args, **kwargs)
     return decorator
 
@@ -46,9 +48,11 @@ def validar_campos_requeridos(*campos):
         @wraps(f)
         def decorated_function(*args, **kwargs):
             if not request.is_json:
-                raise UnauthorizedError("El contenido debe ser JSON")
+                raise BadRequestError("El contenido debe ser JSON")
             
             data = request.get_json()
+            if not isinstance(data, dict):
+                raise BadRequestError("Se esperaba un objeto JSON")
             campos_faltantes = []
             
             for campo in campos:
@@ -57,7 +61,7 @@ def validar_campos_requeridos(*campos):
                     campos_faltantes.append(campo)
             
             if campos_faltantes:
-                raise UnauthorizedError(
+                raise BadRequestError(
                     f"Campos requeridos faltantes: {', '.join(campos_faltantes)}"
                 )
             

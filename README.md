@@ -1,5 +1,7 @@
 # 📚 REVENGE POS - Sistema de Punto de Venta Completo
 
+> CI y paquete automatizado: ver [CI.md](CI.md). El despliegue sigue siendo manual.
+
 **Sistema de Punto de Venta Moderno y Escalable**  
 Versión: 2.0.0 | Fecha: Noviembre 2024
 

@@ -32,7 +32,7 @@ api.interceptors.response.use(
   },
   (error) => {
     // Token expirado o inválido
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && !error.config?.url?.includes('/auth/login')) {
       const authStore = useAuthStore()
       authStore.logout()
       router.push('/login')

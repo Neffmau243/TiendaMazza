@@ -2,22 +2,33 @@
 <template>
   <component :is="layout">
     <router-view v-slot="{ Component }">
-      <transition name="fade" mode="out-in">
-        <component :is="Component" />
-      </transition>
+      <Transition name="page" :css="pointerNavigation" :appear="pointerNavigation">
+        <component :is="Component" :key="route.path" />
+      </Transition>
     </router-view>
   </component>
   <ToastContainer />
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import ToastContainer from '@/components/common/ToastContainer.vue'
 
 const route = useRoute()
+const pointerNavigation = ref(true)
+const usePointerMotion = () => { pointerNavigation.value = true }
+const skipKeyboardMotion = () => { pointerNavigation.value = false }
+onMounted(() => {
+  window.addEventListener('pointerdown', usePointerMotion, true)
+  window.addEventListener('keydown', skipKeyboardMotion, true)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', usePointerMotion, true)
+  window.removeEventListener('keydown', skipKeyboardMotion, true)
+})
 
 const layout = computed(() => {
   const layoutName = route.meta.layout || 'default'
@@ -26,13 +37,17 @@ const layout = computed(() => {
 </script>
 
 <style>
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease;
+.page-enter-active {
+  transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
 }
-
-.fade-enter-from,
-.fade-leave-to {
+.page-enter-from {
   opacity: 0;
+  transform: translateY(8px);
+}
+/* Show the next page immediately; never queue navigation behind an exit. */
+.page-leave-active { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .page-enter-active { transition: none !important; }
+  .page-enter-from { opacity: 1; transform: none; }
 }
 </style>

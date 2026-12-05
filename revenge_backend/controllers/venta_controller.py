@@ -13,14 +13,14 @@ class VentaController:
     
     @staticmethod
     @validar_json
-    @validar_campos_requeridos('cajero_id', 'items', 'metodo_pago_id')
+    @validar_campos_requeridos('items', 'metodo_pago_id')
     def crear():
         """POST /api/ventas"""
         try:
             data = request.get_json()
             
             resultado = VentaService.crear_venta(
-                cajero_id=data['cajero_id'],
+                cajero_id=request.usuario_actual['id'],
                 items=data['items'],
                 metodo_pago_id=data['metodo_pago_id'],
                 descuento_general=data.get('descuento', 0),
@@ -40,16 +40,20 @@ class VentaController:
     
     @staticmethod
     def listar():
-        """GET /api/ventas"""
         try:
-            limite = int(request.args.get('limite', 100))
-            offset = int(request.args.get('offset', 0))
-            
-            ventas = VentaService.listar_ventas(limite, offset)
-            return success_response(data=ventas)
+            result = VentaService.listar_ventas(
+                request.args.get('limite', 25), request.args.get('offset', 0),
+                fecha_inicio=request.args.get('fecha_inicio') or request.args.get('fecha_desde'),
+                fecha_fin=request.args.get('fecha_fin') or request.args.get('fecha_hasta'),
+                buscar=request.args.get('buscar', ''),
+                **{name: request.args.get(name) for name in ('cajero', 'metodo_pago')},
+            )
+            return {'success': True, 'data': result['items'], 'pagination': result['pagination']}
+        except ValueError as e:
+            return error_response(str(e), 400)
         except Exception as e:
             return error_response(str(e), 500)
-    
+
     @staticmethod
     def obtener(venta_id):
         """GET /api/ventas/<id>"""

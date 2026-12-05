@@ -13,7 +13,7 @@ class CompraController:
     
     @staticmethod
     @validar_json
-    @validar_campos_requeridos('proveedor_id', 'usuario_id', 'items')
+    @validar_campos_requeridos('proveedor_id', 'items')
     def crear():
         """POST /api/compras"""
         try:
@@ -22,9 +22,9 @@ class CompraController:
             resultado = CompraService.crear_compra(
                 numero_factura=data.get('numero_factura'),
                 proveedor_id=data['proveedor_id'],
-                usuario_id=data['usuario_id'],
+                usuario_id=request.usuario_actual['id'],
                 items=data['items'],
-                impuestos=data.get('impuestos', 0),
+                impuestos=data.get('impuestos'),
                 observaciones=data.get('observaciones')
             )
             
@@ -40,16 +40,20 @@ class CompraController:
     
     @staticmethod
     def listar():
-        """GET /api/compras"""
         try:
-            limite = int(request.args.get('limite', 100))
-            offset = int(request.args.get('offset', 0))
-            
-            compras = CompraService.listar_compras(limite, offset)
-            return success_response(data=compras)
+            result = CompraService.listar_compras(
+                request.args.get('limite', 25), request.args.get('offset', 0),
+                fecha_inicio=request.args.get('fecha_inicio') or request.args.get('fecha_desde'),
+                fecha_fin=request.args.get('fecha_fin') or request.args.get('fecha_hasta'),
+                buscar=request.args.get('buscar', ''),
+                **{name: request.args.get(name) for name in ('proveedor',)},
+            )
+            return {'success': True, 'data': result['items'], 'pagination': result['pagination']}
+        except ValueError as e:
+            return error_response(str(e), 400)
         except Exception as e:
             return error_response(str(e), 500)
-    
+
     @staticmethod
     def obtener(compra_id):
         """GET /api/compras/<id>"""

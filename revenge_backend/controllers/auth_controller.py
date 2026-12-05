@@ -27,18 +27,7 @@ class AuthController:
             if not usuario:
                 raise UnauthorizedError("Credenciales inválidas")
             
-            # Generar token temporal (básico para desarrollo)
-            import hashlib
-            import time
-            token_data = f"{usuario['id']}:{usuario['email']}:{time.time()}"
-            usuario['token'] = hashlib.sha256(token_data.encode()).hexdigest()
             
-            # TODO: Implementar JWT real para producción
-            # from utils.jwt_helper import JWTHelper
-            # token = JWTHelper.generar_token(
-            #     usuario['id'], usuario['email'], usuario['rol_id']
-            # )
-            # usuario['token'] = token
             
             return success_response(
                 data=usuario,
@@ -63,7 +52,7 @@ class AuthController:
                 email=data['email'],
                 password=data['password'],
                 rol_id=data['rol_id'],
-                created_by=data.get('created_by')
+                created_by=request.usuario_actual['id']
             )
             
             return success_response(
@@ -81,7 +70,6 @@ class AuthController:
     def logout():
         """POST /api/auth/logout"""
         try:
-            # TODO: Implementar con JWT
             return success_response(message="Logout exitoso")
         except Exception as e:
             return error_response(f"Error en logout: {str(e)}", 500)

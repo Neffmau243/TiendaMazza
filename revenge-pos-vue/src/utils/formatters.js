@@ -1,6 +1,12 @@
 /**
  * Formatear número como moneda
  */
+export function localDate(value = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date(value))
+}
+
 export function formatCurrency(value, currency = 'S/.') {
   if (value === null || value === undefined) return `${currency} 0.00`
   

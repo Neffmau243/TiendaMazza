@@ -2,11 +2,12 @@
 import { reactive, computed } from 'vue'
 
 export function useForm(initialValues, validationRules = {}) {
-  const values = reactive({ ...initialValues })
+  const values = reactive(structuredClone(initialValues))
   const errors = reactive({})
   const touched = reactive({})
 
   const validate = (field) => {
+    if (field === undefined) return validateAll()
     if (!validationRules[field]) return true
 
     const rules = validationRules[field]
@@ -39,7 +40,8 @@ export function useForm(initialValues, validationRules = {}) {
   }
 
   const reset = () => {
-    Object.assign(values, initialValues)
+    Object.keys(values).forEach(key => delete values[key])
+    Object.assign(values, structuredClone(initialValues))
     Object.keys(errors).forEach(key => delete errors[key])
     Object.keys(touched).forEach(key => delete touched[key])
   }

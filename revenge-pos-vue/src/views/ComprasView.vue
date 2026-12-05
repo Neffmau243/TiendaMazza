@@ -2,13 +2,13 @@
 <template>
   <div class="compras">
     <div class="page-header">
-      <h1>Gestión de Compras</h1>
+      <div class="page-title-group"><h1>Compras</h1><p>Registra tus compras y mantén el inventario al día.</p></div>
       <BaseButton
         @click="openModal('create')"
         variant="primary"
         icon="fa-plus"
       >
-        Nueva Compra
+        Nueva compra
       </BaseButton>
     </div>
 
@@ -16,6 +16,7 @@
       <div class="search-bar">
         <BaseInput
           v-model="searchTerm"
+          @enter="aplicarFiltros"
           placeholder="Buscar por factura o proveedor..."
           icon="fa-search"
         />
@@ -55,16 +56,17 @@
         </template>
         <template #actions="{ row }">
           <div class="action-buttons">
-            <button 
+            <button
               @click="verDetalle(row)"
               class="btn-icon btn-view"
-              title="Ver Detalle"
+              title="Ver detalle" aria-label="Ver detalle del registro"
             >
               <i class="fas fa-eye"></i>
             </button>
           </div>
         </template>
       </BaseTable>
+      <PaginationControls :page="page" :total="pagination.total" :loading="loading" @change="loadPage" />
     </BaseCard>
 
     <!-- Modal de Detalle -->
@@ -85,7 +87,7 @@
             <span>{{ formatDate(detalleCompra.fecha) }}</span>
           </div>
           <div class="info-card">
-            <label>Proveedor</label>
+            <label for="purchase-provider">Proveedor</label>
             <span>{{ detalleCompra.proveedor_nombre }}</span>
           </div>
         </div>
@@ -93,12 +95,12 @@
         <div class="productos-detalle">
           <h3>Productos Comprados</h3>
           <div class="productos-list-detalle">
-            <div 
-              v-for="item in detalleCompra.items" 
+            <div
+              v-for="item in detalleCompra.detalles"
               :key="item.id"
               class="producto-detalle-item"
             >
-              {{ item.producto_nombre }}
+              {{ item.producto_nombre }} · {{ item.cantidad }} × {{ formatCurrency(item.precio_unitario) }}
             </div>
           </div>
         </div>
@@ -126,7 +128,7 @@
           <p>{{ detalleCompra.observaciones }}</p>
         </div>
       </div>
-      
+
       <template #footer>
         <BaseButton @click="cerrarDetalle" variant="secondary">
           Cerrar
@@ -134,22 +136,22 @@
       </template>
     </BaseModal>
 
-    <!-- Modal de Nueva Compra -->
+    <!-- Modal de Nueva compra -->
     <BaseModal
       :show="modal.isOpen.value"
-      title="Nueva Compra"
+      title="Nueva compra"
       @close="closeModal"
       size="large"
     >
       <div class="compra-form">
         <div class="form-row">
           <div class="form-group">
-            <label>Proveedor</label>
-            <select v-model="form.values.proveedor_id" class="form-select">
+            <label for="purchase-provider">Proveedor</label>
+            <select id="purchase-provider" v-model="form.values.proveedor_id" class="form-select">
               <option value="">Seleccionar...</option>
-              <option 
-                v-for="proveedor in proveedores" 
-                :key="proveedor.id" 
+              <option
+                v-for="proveedor in proveedores"
+                :key="proveedor.id"
                 :value="proveedor.id"
               >
                 {{ proveedor.nombre }}
@@ -172,10 +174,20 @@
               icon="fa-search"
             />
           </div>
-          
+
+          <p v-if="searching">Buscando productos…</p>
+          <p v-else-if="searchError" role="alert">{{ searchError }}</p>
+          <ul v-else-if="productResults.length" class="product-results" aria-label="Productos encontrados">
+            <li v-for="product in productResults" :key="product.id">
+              <button type="button" class="btn btn-secondary" @click="addProduct(product)">
+                Añadir {{ product.nombre }} · {{ formatCurrency(product.precio_compra) }}
+              </button>
+            </li>
+          </ul>
+          <p v-else-if="productoSearch.trim().length >= 2">No se encontraron productos.</p>
           <div class="productos-list">
-            <div 
-              v-for="item in form.values.items" 
+            <div
+              v-for="item in form.values.items"
               :key="item.producto_id"
               class="producto-item"
             >
@@ -183,28 +195,31 @@
               <BaseInput
                 v-model="item.cantidad"
                 type="number"
+                label="Cantidad"
                 placeholder="Cantidad"
                 min="1"
               />
               <BaseInput
-                v-model="item.precio_compra"
+                v-model="item.precio_unitario"
                 type="number"
                 step="0.01"
+                label="Precio unitario"
                 placeholder="Precio"
                 min="0"
               />
-              <button @click="removeProducto(item.producto_id)" class="btn-remove">
+              <button :aria-label="`Quitar ${item.nombre} de la compra`" @click="removeProducto(item.producto_id)" class="btn-remove">
                 <i class="fas fa-trash"></i>
               </button>
             </div>
           </div>
 
           <div class="total-compra">
-            <strong>Total: {{ formatCurrency(totalCompra) }}</strong>
+            <p>Subtotal: {{ formatCurrency(totalCompra) }} · IGV (18%): {{ formatCurrency(Math.round(totalCompra * 18) / 100) }}</p>
+            <strong>Total: {{ formatCurrency(Math.round(totalCompra * 118) / 100) }}</strong>
           </div>
         </div>
       </div>
-      
+
       <template #footer>
         <BaseButton @click="closeModal" variant="secondary">
           Cancelar
@@ -222,10 +237,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useProveedoresStore } from '@/stores/proveedores'
 import { useAuthStore } from '@/stores/auth'
 import { comprasService } from '@/services/comprasService'
+import { productosService } from '@/services/productosService'
 import { useModal } from '@/composables/useModal'
 import { useForm } from '@/composables/useForm'
 import { useToast } from '@/composables/useToast'
@@ -235,6 +251,7 @@ import BaseTable from '@/components/common/BaseTable.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
 import BaseModal from '@/components/common/BaseModal.vue'
+import PaginationControls from '@/components/common/PaginationControls.vue'
 
 const proveedoresStore = useProveedoresStore()
 const authStore = useAuthStore()
@@ -246,6 +263,42 @@ const proveedores = ref([])
 const loading = ref(false)
 const saving = ref(false)
 const productoSearch = ref('')
+const productResults = ref([])
+const searching = ref(false)
+const searchError = ref('')
+const page = ref(1)
+const pagination = ref({ total: 0 })
+const appliedFilters = ref({})
+
+watch(productoSearch, (query, _, onCleanup) => {
+  productResults.value = []
+  searchError.value = ''
+  if (query.trim().length < 2) {
+    searching.value = false
+    return
+  }
+  const controller = new AbortController()
+  searching.value = true
+  const timer = setTimeout(async () => {
+    try {
+      const results = await productosService.buscarPorNombre(query.trim(), controller.signal)
+      if (!controller.signal.aborted) productResults.value = results
+    } catch (error) {
+      if (!controller.signal.aborted) searchError.value = 'No se pudieron buscar los productos'
+    } finally {
+      if (!controller.signal.aborted) searching.value = false
+    }
+  }, 250)
+  onCleanup(() => { clearTimeout(timer); controller.abort() })
+})
+
+const addProduct = (product) => {
+  const existing = form.values.items.find(item => item.producto_id === product.id)
+  if (existing) existing.cantidad = Number(existing.cantidad) + 1
+  else form.values.items.push({ producto_id: product.id, nombre: product.nombre, cantidad: 1, precio_unitario: Number(product.precio_compra) })
+  productoSearch.value = ''
+}
+
 const searchTerm = ref('')
 
 const filters = ref({
@@ -266,43 +319,34 @@ const form = useForm({
   items: []
 })
 
-const filteredCompras = computed(() => {
-  if (!searchTerm.value) return compras.value
-  
-  const term = searchTerm.value.toLowerCase()
-  return compras.value.filter(c => 
-    c.numero_factura?.toLowerCase().includes(term) ||
-    c.proveedor_nombre?.toLowerCase().includes(term)
-  )
-})
+const filteredCompras = computed(() => compras.value)
 
 const totalCompra = computed(() => {
   return form.values.items.reduce((sum, item) => {
-    return sum + (parseFloat(item.cantidad) * parseFloat(item.precio_compra || 0))
+    return sum + (parseFloat(item.cantidad) * parseFloat(item.precio_unitario || 0))
   }, 0)
 })
 
 const openModal = () => {
   form.reset()
   form.values.items = []
+  productoSearch.value = ''
   modal.open()
 }
 
 const closeModal = () => {
   modal.close()
+  productoSearch.value = ''
   form.reset()
 }
 
 const loadCompras = async () => {
   loading.value = true
   try {
-    const filtros = {
-      fechaInicio: filters.value.fecha_inicio || null,
-      fechaFin: filters.value.fecha_fin || null
-    }
-    const response = await comprasService.getAll(filtros)
+    const response = await comprasService.getAll({ ...appliedFilters.value, limite: 25, offset: (page.value - 1) * 25 })
     if (response.success) {
       compras.value = response.data
+      pagination.value = response.pagination
     } else {
       toast.error(response.message || 'Error al cargar compras')
     }
@@ -313,8 +357,14 @@ const loadCompras = async () => {
   }
 }
 
-const aplicarFiltros = () => {
+const loadPage = (value) => {
+  page.value = value
   loadCompras()
+}
+
+const aplicarFiltros = () => {
+  appliedFilters.value = { ...filters.value, buscar: searchTerm.value.trim() }
+  loadPage(1)
 }
 
 const detalleCompra = ref(null)
@@ -354,15 +404,20 @@ const saveCompra = async () => {
     return
   }
 
+  if (form.values.items.some(item => !Number.isInteger(Number(item.cantidad)) || Number(item.cantidad) <= 0 || !Number.isFinite(Number(item.precio_unitario)) || Number(item.precio_unitario) < 0)) {
+    toast.error('Revisa las cantidades y precios de los productos')
+    return
+  }
   saving.value = true
-  
+
   const compraData = {
     ...form.values,
+    items: form.values.items.map(item => ({ producto_id: item.producto_id, cantidad: Number(item.cantidad), precio_unitario: Number(item.precio_unitario) })),
     usuario_id: authStore.user?.id  // Agregar el ID del usuario actual
   }
-  
+
   const result = await comprasService.create(compraData)
-  
+
   if (result.success) {
     toast.success('Compra registrada exitosamente')
     await loadCompras()
@@ -370,7 +425,7 @@ const saveCompra = async () => {
   } else {
     toast.error(result.message || 'Error al registrar la compra')
   }
-  
+
   saving.value = false
 }
 
@@ -380,259 +435,3 @@ onMounted(async () => {
   await loadCompras()
 })
 </script>
-
-<style scoped>
-.compras {
-  max-width: 1400px;
-  margin: 0 auto;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 2rem;
-}
-
-.page-header h1 {
-  margin: 0;
-  color: var(--color-texto);
-}
-
-.search-bar {
-  margin-bottom: 1rem;
-}
-
-.filters {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.compra-form {
-  padding: 1rem 0;
-}
-
-.form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-}
-
-.form-group label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: 500;
-}
-
-.form-select {
-  width: 100%;
-  padding: 0.75rem;
-  border: 2px solid #e0e0e0;
-  border-radius: var(--border-radius);
-  font-size: 1rem;
-}
-
-.productos-section {
-  border: 1px solid #eee;
-  border-radius: var(--border-radius);
-  padding: 1rem;
-  margin-top: 1rem;
-}
-
-.productos-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin: 1rem 0;
-}
-
-.producto-item {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr auto;
-  gap: 0.75rem;
-  align-items: center;
-  padding: 0.75rem;
-  background: #f9f9f9;
-  border-radius: var(--border-radius);
-}
-
-.btn-remove {
-  padding: 0.5rem;
-  background: var(--color-danger);
-  color: white;
-  border: none;
-  border-radius: var(--border-radius-sm);
-  cursor: pointer;
-}
-
-.total-compra {
-  text-align: right;
-  padding-top: 1rem;
-  border-top: 2px solid #eee;
-  font-size: 1.25rem;
-}
-
-.detalle-compra {
-  padding: 0.5rem 0;
-}
-
-.info-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1rem;
-  margin-bottom: 2rem;
-}
-
-.info-card {
-  padding: 1rem;
-  background: #f8f9fa;
-  border-radius: var(--border-radius);
-  border-left: 3px solid var(--color-primary);
-}
-
-.info-card label {
-  display: block;
-  font-size: 0.85rem;
-  color: #6c757d;
-  margin-bottom: 0.5rem;
-  font-weight: 500;
-}
-
-.info-card span {
-  display: block;
-  font-size: 1rem;
-  color: var(--color-texto);
-  font-weight: 600;
-}
-
-.productos-detalle {
-  margin-bottom: 2rem;
-}
-
-.productos-detalle h3 {
-  margin: 0 0 1rem 0;
-  color: var(--color-texto);
-  font-size: 1.1rem;
-}
-
-.productos-list-detalle {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.producto-detalle-item {
-  padding: 0.75rem 1rem;
-  background: #f8f9fa;
-  border-radius: var(--border-radius);
-  border-left: 3px solid #28a745;
-}
-
-.resumen-financiero {
-  margin-bottom: 2rem;
-}
-
-.resumen-financiero h3 {
-  margin: 0 0 1rem 0;
-  color: var(--color-texto);
-  font-size: 1.1rem;
-}
-
-.resumen-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1rem;
-  background: #f8f9fa;
-  border-radius: var(--border-radius);
-}
-
-.resumen-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.5rem 0;
-}
-
-.resumen-label {
-  color: #6c757d;
-  font-weight: 500;
-}
-
-.resumen-valor {
-  color: var(--color-texto);
-  font-weight: 600;
-  font-size: 1.1rem;
-}
-
-.resumen-total {
-  border-top: 2px solid #dee2e6;
-  padding-top: 1rem;
-  margin-top: 0.5rem;
-}
-
-.resumen-total .resumen-label {
-  color: var(--color-texto);
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
-.resumen-total .resumen-valor {
-  color: var(--color-primary);
-  font-size: 1.3rem;
-}
-
-.observaciones {
-  padding: 1rem;
-  background: #fff3cd;
-  border-radius: var(--border-radius);
-  border-left: 4px solid #ffc107;
-}
-
-.observaciones label {
-  display: block;
-  font-weight: 600;
-  color: #856404;
-  margin-bottom: 0.5rem;
-}
-
-.observaciones p {
-  margin: 0;
-  color: #856404;
-  line-height: 1.5;
-}
-
-.action-buttons {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: center;
-}
-
-.btn-icon {
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-  font-size: 0.875rem;
-}
-
-.btn-view {
-  background: #e8f5e9;
-  color: #2e7d32;
-}
-
-.btn-view:hover {
-  background: #2e7d32;
-  color: white;
-  transform: translateY(-2px);
-  box-shadow: 0 2px 8px rgba(46, 125, 50, 0.3);
-}
-</style>

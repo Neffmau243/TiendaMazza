@@ -17,9 +17,9 @@ export const useCartStore = defineStore('cart', () => {
     }, 0)
   })
 
-  const iva = computed(() => subtotal.value * IVA)
+  const iva = computed(() => Math.round(subtotal.value * IVA * 100) / 100)
   
-  const total = computed(() => subtotal.value + iva.value)
+  const total = computed(() => Math.round((subtotal.value + iva.value) * 100) / 100)
   
   const itemCount = computed(() => items.value.length)
   
@@ -31,6 +31,7 @@ export const useCartStore = defineStore('cart', () => {
 
   // Actions
   const addItem = (producto, cantidad = 1) => {
+    if (!Number.isSafeInteger(cantidad) || cantidad <= 0) return { success: false, message: 'Cantidad inválida' }
     const existingItem = items.value.find(item => item.producto_id === producto.id)
     
     if (existingItem) {
@@ -69,6 +70,7 @@ export const useCartStore = defineStore('cart', () => {
   }
 
   const updateQuantity = (productoId, cantidad) => {
+    if (!Number.isSafeInteger(cantidad) || cantidad < 0) return { success: false, message: 'Cantidad inválida' }
     const item = items.value.find(item => item.producto_id === productoId)
     if (item) {
       if (cantidad <= 0) {

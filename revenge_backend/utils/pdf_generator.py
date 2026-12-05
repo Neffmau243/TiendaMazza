@@ -79,7 +79,7 @@ class PDFGenerator:
         )
         
         # 🧾 1. ENCABEZADO
-        elements.append(Paragraph("REVENGE POS", title_style))
+        elements.append(Paragraph("TiendaMazza", title_style))
         elements.append(Paragraph("🧾 REPORTE DE VENTAS", title_style))
         
         # Período y fecha de generación
@@ -270,7 +270,7 @@ class PDFGenerator:
             textColor=colors.HexColor('#7f8c8d'),
             alignment=TA_CENTER
         )
-        elements.append(Paragraph(f"Reporte generado por REVENGE POS - {fecha_generacion}", footer_style))
+        elements.append(Paragraph(f"Reporte generado por TiendaMazza - {fecha_generacion}", footer_style))
         
         # Construir PDF
         doc.build(elements)
@@ -328,7 +328,7 @@ class PDFGenerator:
         )
         
         # 🧾 1. ENCABEZADO
-        elements.append(Paragraph("REVENGE POS", title_style))
+        elements.append(Paragraph("TiendaMazza", title_style))
         elements.append(Paragraph("📦 REPORTE DE COMPRAS", title_style))
         
         # Período y fecha de generación
@@ -483,7 +483,7 @@ class PDFGenerator:
             textColor=colors.HexColor('#7f8c8d'),
             alignment=TA_CENTER
         )
-        elements.append(Paragraph(f"Reporte generado por REVENGE POS - {fecha_generacion}", footer_style))
+        elements.append(Paragraph(f"Reporte generado por TiendaMazza - {fecha_generacion}", footer_style))
         
         # Construir PDF
         doc.build(elements)
@@ -539,7 +539,7 @@ class PDFGenerator:
         )
         
         # 🧾 1. ENCABEZADO
-        elements.append(Paragraph("REVENGE POS", title_style))
+        elements.append(Paragraph("TiendaMazza", title_style))
         elements.append(Paragraph("📦 REPORTE DE INVENTARIO", title_style))
         
         fecha_generacion = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
@@ -685,7 +685,7 @@ class PDFGenerator:
             textColor=colors.HexColor('#7f8c8d'),
             alignment=TA_CENTER
         )
-        elements.append(Paragraph(f"Reporte generado por REVENGE POS - {fecha_generacion}", footer_style))
+        elements.append(Paragraph(f"Reporte generado por TiendaMazza - {fecha_generacion}", footer_style))
         
         # Construir PDF
         doc.build(elements)

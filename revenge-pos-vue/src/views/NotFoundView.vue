@@ -25,40 +25,5 @@ const goHome = () => {
 </script>
 
 <style scoped>
-.not-found {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100vh;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-}
-
-.not-found-content {
-  text-align: center;
-  color: white;
-  padding: 2rem;
-}
-
-.not-found-content i {
-  font-size: 5rem;
-  margin-bottom: 1rem;
-  opacity: 0.9;
-}
-
-.not-found-content h1 {
-  font-size: 6rem;
-  margin: 0;
-  font-weight: bold;
-}
-
-.not-found-content h2 {
-  font-size: 2rem;
-  margin: 1rem 0;
-}
-
-.not-found-content p {
-  font-size: 1.125rem;
-  margin: 1rem 0 2rem 0;
-  opacity: 0.9;
-}
+.not-found{display:grid;place-items:center;min-height:60dvh}.not-found-content{text-align:center;max-width:440px;padding:32px 16px}.not-found-content>i{font-size:28px;color:var(--color-action);margin-bottom:16px}.not-found h1{font-size:56px;color:var(--color-text)}.not-found h2{font-size:22px;margin:12px 0}.not-found p{color:var(--color-text-light);margin:12px 0 24px;font-size:14px}
 </style>

@@ -2,14 +2,14 @@
 <template>
   <div class="productos">
     <div class="page-header">
-      <h1>{{ canEdit ? 'Gestión de Productos' : 'Consulta de Productos' }}</h1>
+      <div class="page-title-group"><h1>Productos</h1><p>Tu catálogo, precios y existencias en un solo lugar.</p></div>
       <BaseButton
         v-if="canEdit"
         @click="openModal('create')"
         variant="primary"
         icon="fa-plus"
       >
-        Nuevo Producto
+        Nuevo producto
       </BaseButton>
     </div>
 
@@ -20,11 +20,12 @@
           placeholder="Buscar productos..."
           icon="fa-search"
         />
+        <label><span class="sr-only">Filtrar por categoría</span><select v-model="categoryFilter" class="form-select"><option value="">Todas las categorías</option><option v-for="category in categorias" :key="category.id" :value="category.id">{{ category.nombre }}</option></select></label>
       </div>
-
+      <div class="inventory-filter-tabs" aria-label="Filtrar existencias"><button v-for="filter in [{value:'todos',label:'Todos los productos'},{value:'bajo',label:'Stock bajo'},{value:'agotado',label:'Agotados'}]" :key="filter.value" :aria-pressed="stockFilter===filter.value" :class="{active:stockFilter===filter.value}" @click="stockFilter=filter.value">{{ filter.label }}</button></div>
       <BaseTable
         :columns="columns"
-        :data="filteredProductos"
+        :data="visibleProducts"
         :loading="productosStore.loading"
         empty-text="No hay productos registrados"
       >
@@ -46,14 +47,14 @@
             <button 
               @click="openModal('edit', row)"
               class="btn-icon btn-edit"
-              title="Editar"
+              title="Editar" aria-label="Editar registro"
             >
               <i class="fas fa-edit"></i>
             </button>
             <button 
               @click="deleteProducto(row.id)"
               class="btn-icon btn-delete"
-              title="Eliminar"
+              title="Eliminar" aria-label="Eliminar registro"
             >
               <i class="fas fa-trash"></i>
             </button>
@@ -61,12 +62,13 @@
           <span v-else class="text-muted">Solo lectura</span>
         </template>
       </BaseTable>
+      <PaginationControls :page="currentPage" :total="filteredProductos.length" :page-size="12" :loading="productosStore.loading" @change="currentPage=$event" />
     </BaseCard>
 
     <!-- Modal para crear/editar producto -->
     <BaseModal
       :show="modal.isOpen.value"
-      :title="modal.data.value ? 'Editar Producto' : 'Nuevo Producto'"
+      :title="modal.data.value ? 'Editar Producto' : 'Nuevo producto'"
       @close="closeModal"
     >
       <form @submit.prevent="saveProducto">
@@ -90,8 +92,8 @@
           label="Descripción"
         />
         <div class="form-group">
-          <label>Categoría</label>
-          <select v-model="form.values.categoria_id" class="form-select">
+          <label for="product-category">Categoría</label>
+          <select id="product-category" v-model="form.values.categoria_id" class="form-select">
             <option value="">Seleccionar...</option>
             <option 
               v-for="categoria in categorias" 
@@ -151,7 +153,10 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { filterProducts } from '@/utils/catalog'
+import PaginationControls from '@/components/common/PaginationControls.vue'
 import { useProductosStore } from '@/stores/productos'
 import { useCategoriasStore } from '@/stores/categorias'
 import { useAuthStore } from '@/stores/auth'
@@ -174,6 +179,10 @@ const modal = useModal()
 const toast = useToast()
 
 const searchTerm = ref('')
+const route=useRoute()
+const stockFilter=ref(route.query.stock || 'todos')
+const categoryFilter=ref('')
+const currentPage=ref(1)
 const saving = ref(false)
 const categorias = ref([])
 
@@ -214,20 +223,15 @@ const form = useForm(
     nombre: [(v) => validateRequired(v, 'El nombre')],
     precio_compra: [(v) => validatePositiveNumber(v, 'El precio de compra')],
     precio_venta: [(v) => validatePositiveNumber(v, 'El precio de venta')],
-    stock: [(v) => validatePositiveNumber(v, 'El stock actual')],
-    stock_minimo: [(v) => validatePositiveNumber(v, 'El stock mínimo')]
+    stock: [(v) => Number.isInteger(Number(v)) && Number(v)>=0 || 'El stock debe ser un entero no negativo'],
+    stock_minimo: [(v) => Number.isInteger(Number(v)) && Number(v)>=0 || 'El stock mínimo debe ser un entero no negativo']
   }
 )
 
-const filteredProductos = computed(() => {
-  if (!searchTerm.value) return productosStore.productos
-  
-  const term = searchTerm.value.toLowerCase()
-  return productosStore.productos.filter(p => 
-    p.nombre.toLowerCase().includes(term) ||
-    p.codigo_barras.toLowerCase().includes(term)
-  )
-})
+const filteredProductos = computed(()=>filterProducts(productosStore.productos,searchTerm.value,categoryFilter.value,stockFilter.value))
+const visibleProducts=computed(()=>filteredProductos.value.slice((currentPage.value-1)*12,currentPage.value*12))
+watch([searchTerm,stockFilter,categoryFilter],()=>{currentPage.value=1})
+watch(()=>route.query.stock,value=>{stockFilter.value=value || 'todos'})
 
 const openModal = (mode, data = null) => {
   if (data) {
@@ -293,127 +297,3 @@ onMounted(async () => {
   categorias.value = categoriasStore.categorias
 })
 </script>
-
-<style scoped>
-.productos {
-  max-width: 1400px;
-  margin: 0 auto;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 2rem;
-}
-
-.page-header h1 {
-  margin: 0;
-  color: var(--color-texto);
-}
-
-.filters {
-  margin-bottom: 1.5rem;
-}
-
-.form-row {
-  display: flex;
-  gap: 1rem;
-  align-items: flex-end;
-  margin-bottom: 1rem;
-}
-
-.form-row > :first-child {
-  flex: 1;
-}
-
-.form-group {
-  margin-bottom: 1rem;
-}
-
-.form-group label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: 500;
-  color: var(--color-texto);
-}
-
-.form-select {
-  width: 100%;
-  padding: 0.75rem;
-  border: 2px solid #e0e0e0;
-  border-radius: var(--border-radius);
-  font-size: 1rem;
-  transition: border-color var(--transition-base);
-}
-
-.form-select:focus {
-  outline: none;
-  border-color: var(--color-azul);
-}
-
-.stock-bajo {
-  color: var(--color-danger);
-  font-weight: 600;
-}
-
-.badge {
-  padding: 0.25rem 0.75rem;
-  border-radius: 12px;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.badge-success {
-  background: #d4edda;
-  color: #155724;
-}
-
-.badge-danger {
-  background: #f8d7da;
-  color: #721c24;
-}
-
-.action-buttons {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: center;
-}
-
-.btn-icon {
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-  font-size: 0.875rem;
-}
-
-.btn-edit {
-  background: #e3f2fd;
-  color: #1976d2;
-}
-
-.btn-edit:hover {
-  background: #1976d2;
-  color: white;
-  transform: translateY(-2px);
-  box-shadow: 0 2px 8px rgba(25, 118, 210, 0.3);
-}
-
-.btn-delete {
-  background: #ffebee;
-  color: #d32f2f;
-}
-
-.btn-delete:hover {
-  background: #d32f2f;
-  color: white;
-  transform: translateY(-2px);
-  box-shadow: 0 2px 8px rgba(211, 47, 47, 0.3);
-}
-</style>

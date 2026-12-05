@@ -49,7 +49,7 @@ def crear():
             direccion=data.get('direccion'),
             email=data.get('email'),
             contacto=data.get('contacto'),
-            created_by=data.get('created_by')
+            created_by=request.usuario_actual['id']
         )
         
         return success_response(

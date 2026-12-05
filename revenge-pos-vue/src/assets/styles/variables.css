@@ -1,149 +1,20 @@
-/* ============================================
-   VARIABLES CSS - Plaza Vea Design System
-   ============================================ */
-
+@font-face{font-family:Manrope;src:url('../fonts/Manrope-Variable.ttf') format('truetype');font-weight:200 800;font-display:swap}
 :root {
-   /* ============================================
-     COLORES CORPORATIVOS - Plaza Vea
-     ============================================ */
-   --color-primary: #FF0000;
-   /* Rojo Plaza Vea */
-   --color-secondary: #FFF200;
-   /* Amarillo Plaza Vea */
-   --color-white: #FFFFFF;
-   /* Blanco */
-
-   /* ============================================
-     COLORES DE SOPORTE
-     ============================================ */
-   --color-background: #F5F5F5;
-   /* Fondo gris claro */
-   --color-surface: #FFFFFF;
-   /* Superficies (cards, etc) */
-   --color-text: #333333;
-   /* Texto principal */
-   --color-text-light: #666666;
-   /* Texto secundario */
-   --color-text-muted: #999999;
-   /* Texto deshabilitado */
-   --color-border: #E0E0E0;
-   /* Bordes */
-   --color-divider: #EEEEEE;
-   /* Divisores */
-
-   /* ============================================
-     COLORES DE ESTADO
-     ============================================ */
-   --color-success: #28a745;
-   /* Verde éxito */
-   --color-danger: #FF0000;
-   /* Rojo peligro (usa primary) */
-   --color-warning: #FFC107;
-   /* Naranja advertencia */
-   --color-info: #17a2b8;
-   /* Azul información */
-
-   /* ============================================
-     ESPACIADO (Sistema de 8px)
-     ============================================ */
-   --spacing-xs: 0.25rem;
-   /* 4px */
-   --spacing-sm: 0.5rem;
-   /* 8px */
-   --spacing-md: 1rem;
-   /* 16px */
-   --spacing-lg: 1.5rem;
-   /* 24px */
-   --spacing-xl: 2rem;
-   /* 32px */
-   --spacing-2xl: 3rem;
-   /* 48px */
-
-   /* ============================================
-     BORDES Y RADIOS
-     ============================================ */
-   --border-width: 1px;
-   --border-width-thick: 2px;
-   --border-radius-sm: 4px;
-   --border-radius: 8px;
-   --border-radius-lg: 12px;
-   --border-radius-xl: 16px;
-   --border-radius-full: 9999px;
-
-   /* ============================================
-     SOMBRAS
-     ============================================ */
-   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-   --shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.1);
-   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
-   --shadow-xl: 0 12px 40px rgba(0, 0, 0, 0.15);
-
-   /* ============================================
-     TRANSICIONES
-     ============================================ */
-   --transition-fast: 0.15s ease-in-out;
-   --transition: 0.2s ease-in-out;
-   --transition-slow: 0.3s ease-in-out;
-
-   /* ============================================
-     TIPOGRAFÍA
-     ============================================ */
-   --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-   --font-family-mono: 'Courier New', Courier, monospace;
-
-   --font-size-xs: 0.75rem;
-   /* 12px */
-   --font-size-sm: 0.875rem;
-   /* 14px */
-   --font-size-base: 1rem;
-   /* 16px */
-   --font-size-lg: 1.125rem;
-   /* 18px */
-   --font-size-xl: 1.25rem;
-   /* 20px */
-   --font-size-2xl: 1.5rem;
-   /* 24px */
-   --font-size-3xl: 1.875rem;
-   /* 30px */
-   --font-size-4xl: 2.25rem;
-   /* 36px */
-
-   --font-weight-normal: 400;
-   --font-weight-medium: 500;
-   --font-weight-semibold: 600;
-   --font-weight-bold: 700;
-
-   --line-height-tight: 1.25;
-   --line-height-normal: 1.5;
-   --line-height-relaxed: 1.75;
-
-   /* ============================================
-     LAYOUT
-     ============================================ */
-   --sidebar-width: 250px;
-   --sidebar-width-collapsed: 70px;
-   --header-height: 70px;
-   --footer-height: 60px;
-   --container-max-width: 1400px;
-
-   /* ============================================
-     Z-INDEX
-     ============================================ */
-   --z-dropdown: 1000;
-   --z-sticky: 1020;
-   --z-fixed: 1030;
-   --z-modal-backdrop: 1040;
-   --z-modal: 1050;
-   --z-popover: 1060;
-   --z-tooltip: 1070;
-
-   /* ============================================
-     BREAKPOINTS (para uso en JS)
-     ============================================ */
-   --breakpoint-sm: 576px;
-   --breakpoint-md: 768px;
-   --breakpoint-lg: 1024px;
-   --breakpoint-xl: 1280px;
-   --breakpoint-2xl: 1536px;
+  --color-primary:#ff0000; --color-action:#d90000; --color-primary-hover:#b80000; --color-primary-soft:#fff0f0;
+  --color-secondary:#fff200; --color-white:#fff; --color-background:#f5f5f5; --color-surface:#fff;
+  --color-text:#333333; --color-text-light:#666666; --color-text-muted:#707070;
+  --color-border:#e0e0e0; --color-divider:#eeeeee; --color-success:#276348;
+  --color-danger:#b23730; --color-warning:#85551e; --color-info:#38647b;
+  --color-rojo:var(--color-primary); --color-azul:var(--color-text); --color-texto:var(--color-text); --color-amarillo:#fff200;
+  --spacing-xs:4px; --spacing-sm:8px; --spacing-md:16px; --spacing-lg:24px; --spacing-xl:32px; --spacing-2xl:48px;
+  --border-width:1px; --border-width-thick:2px; --border-radius-sm:6px; --border-radius:8px; --border-radius-lg:12px; --border-radius-xl:16px; --border-radius-full:999px;
+  --shadow-sm:none; --shadow:none; --shadow-md:0 8px 24px #2030280a; --shadow-lg:0 16px 48px #20302820; --shadow-xl:0 24px 80px #14231d2b;
+  --ease-out:cubic-bezier(.23,1,.32,1);
+  --transition-fast:140ms ease; --transition:160ms ease; --transition-base:160ms ease; --transition-slow:220ms ease;
+  --font-family:Manrope,'Segoe UI',sans-serif; --font-family-mono:ui-monospace,monospace;
+  --font-size-xs:12px; --font-size-sm:13px; --font-size-base:14px; --font-size-lg:16px; --font-size-xl:18px; --font-size-2xl:24px; --font-size-3xl:28px; --font-size-4xl:36px;
+  --font-weight-normal:400; --font-weight-medium:500; --font-weight-semibold:600; --font-weight-bold:600;
+  --line-height-tight:1.25; --line-height-normal:1.6; --line-height-relaxed:1.75;
+  --sidebar-width:224px; --header-height:76px; --footer-height:56px; --container-max-width:1520px;
+  --z-dropdown:30; --z-sticky:20; --z-fixed:40; --z-modal:60; --z-tooltip:70;
 }

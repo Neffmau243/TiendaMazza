@@ -1,202 +1,97 @@
-<template>
-  <div class="dashboard">
-    <!-- Metrics Grid -->
-    <div class="metrics-grid">
-      <MetricCard
-        title="Ventas del Día"
-        :value="ventasStore.ventasDelDia.cantidad"
-        icon="fa-shopping-cart"
-        color="blue"
-        :loading="loading"
-      />
-      
-      <MetricCard
-        title="Total Vendido"
-        :value="formatCurrency(ventasStore.ventasDelDia.total)"
-        icon="fa-dollar-sign"
-        color="green"
-        :loading="loading"
-      />
-      
-      <MetricCard
-        title="Stock Bajo"
-        :value="productosStore.productosStockBajo.length"
-        icon="fa-exclamation-triangle"
-        color="orange"
-        :loading="loading"
-      />
-      
-      <MetricCard
-        title="Total Productos"
-        :value="productosStore.totalProductos"
-        icon="fa-box"
-        color="purple"
-        :loading="loading"
-      />
-    </div>
-
-    <!-- Content Grid -->
-    <div class="content-grid">
-      <!-- Últimas Ventas -->
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">Últimas Ventas</h2>
-        </div>
-        <div class="card-body">
-          <LoadingSpinner v-if="loading" />
-          <div v-else-if="ultimasVentas.length === 0" class="empty-state">
-            <i class="fas fa-receipt"></i>
-            <p>No hay ventas registradas hoy</p>
-          </div>
-          <div v-else class="table-wrapper">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th>Boleta</th>
-                  <th>Cajero</th>
-                  <th>Total</th>
-                  <th>Fecha</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="venta in ultimasVentas" :key="venta.id">
-                  <td>{{ venta.numero_boleta }}</td>
-                  <td>{{ venta.cajero_nombre }}</td>
-                  <td class="text-semibold">{{ formatCurrency(venta.total) }}</td>
-                  <td>{{ formatDate(venta.fecha, true) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Productos con Stock Bajo -->
-      <div class="card">
-        <div class="card-header">
-          <h2 class="card-title">Stock Bajo</h2>
-        </div>
-        <div class="card-body">
-          <div v-if="productosStore.productosStockBajo.length === 0" class="empty-state">
-            <i class="fas fa-check-circle"></i>
-            <p>No hay productos con stock bajo</p>
-          </div>
-          <div v-else class="stock-list">
-            <div 
-              v-for="producto in productosStore.productosStockBajo" 
-              :key="producto.id"
-              class="stock-item"
-            >
-              <span class="stock-name">{{ producto.nombre }}</span>
-              <span class="stock-value">
-                <span class="stock-current">{{ producto.stock }}</span> 
-                / 
-                <span class="stock-min">{{ producto.stock_minimo }}</span>
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</template>
-
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useProductosStore } from '@/stores/productos'
 import { useVentasStore } from '@/stores/ventas'
+import { useAuthStore } from '@/stores/auth'
+import { reportesService } from '@/services/reportesService'
 import MetricCard from '@/components/dashboard/MetricCard.vue'
-import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
-import { formatCurrency, formatDate } from '@/utils/formatters'
-
-const productosStore = useProductosStore()
-const ventasStore = useVentasStore()
-const loading = ref(false)
-
-const ultimasVentas = computed(() => ventasStore.ventasDelDia.ventas.slice(0, 5))
-
-onMounted(async () => {
-  loading.value = true
-  await Promise.all([
-    productosStore.fetchProductos(),
-    ventasStore.fetchVentasHoy()
-  ])
-  loading.value = false
-})
+import DashboardSalesTrend from '@/components/dashboard/DashboardSalesTrend.vue'
+import BaseButton from '@/components/common/BaseButton.vue'
+import { formatCurrency, formatDate, localDate } from '@/utils/formatters'
+const products=useProductosStore()
+const sales=useVentasStore()
+const auth=useAuthStore()
+const loading=ref(false)
+const trendLoading=ref(false)
+const trendError=ref('')
+const period=ref(7)
+const trend=ref([])
+const trendTotal=ref(0)
+const trendReport=ref(null)
+const bestSellers=computed(()=>(trendReport.value?.productos_mas_vendidos||[]).slice(0,4))
+const payments=computed(()=>trendReport.value?.ventas_por_metodo_pago||[])
+const bestMax=computed(()=>Math.max(1,...bestSellers.value.map(p=>Number(p.cantidad))))
+const averageToday=computed(()=>sales.ventasDelDia.cantidad?Number(sales.ventasDelDia.total)/sales.ventasDelDia.cantidad:0)
+const healthyPercent=computed(()=>products.totalProductos?Math.round(healthy.value/products.totalProductos*100):0)
+const trendCount=computed(()=>Number(trendReport.value?.resumen.total_ventas||0))
+let trendVersion=0
+const recent=computed(()=>sales.ventasDelDia.ventas.slice(0,5))
+const low=computed(()=>[...products.productosStockBajo].sort((a,b)=>a.stock-b.stock).slice(0,5))
+const out=computed(()=>products.productos.filter(p=>Number(p.stock)===0).length)
+const healthy=computed(()=>products.totalProductos-products.productosStockBajo.length)
+const lowOnly=computed(()=>products.productosStockBajo.length-out.value)
+const dateLabel=new Intl.DateTimeFormat('es-PE',{weekday:'long',day:'numeric',month:'long',timeZone:'America/Lima'}).format(new Date())
+const loadTrend=async()=>{
+  const version=++trendVersion
+  trendLoading.value=true;trendError.value=''
+  try{
+    const end=localDate()
+    const start=localDate(Date.now()-(Number(period.value)-1)*86400000)
+    const result=await reportesService.getReporteVentas(start,end)
+    if(!result.success)throw new Error(result.message)
+    if(version!==trendVersion)return
+    trendReport.value=result.data
+    const byDay=new Map(result.data.ventas_por_dia.map(point=>[point.fecha,point]))
+    trendTotal.value=Number(result.data.resumen.monto_total)
+    trend.value=Array.from({length:Number(period.value)},(_,index)=>{
+      const date=localDate(Date.now()-(Number(period.value)-1-index)*86400000)
+      const instant=new Date(date+'T12:00:00-05:00')
+      return {date,total:Number(byDay.get(date)?.total||0),count:Number(byDay.get(date)?.cantidad||0),label:new Intl.DateTimeFormat('es-PE',{day:'numeric',month:'long',timeZone:'America/Lima'}).format(instant),shortLabel:new Intl.DateTimeFormat('es-PE',{day:'numeric',month:'short',timeZone:'America/Lima'}).format(instant)}
+    })
+  }catch(error){if(version!==trendVersion)return;trendReport.value=null;trendError.value='No se pudo cargar la actividad. Vuelve a intentarlo.'}finally{if(version===trendVersion)trendLoading.value=false}
+}
+const refresh=async()=>{loading.value=true;await Promise.all([products.fetchProductos(),auth.canSell?sales.fetchVentasHoy():Promise.resolve(),auth.isAdmin?loadTrend():Promise.resolve()]);loading.value=false}
+onMounted(refresh)
 </script>
 
+<template>
+  <div class="dashboard">
+    <div class="page-header"><div><h1>Resumen de tu tienda</h1><p>{{ dateLabel }} · Tu negocio, al día.</p></div><div class="dashboard-actions"><BaseButton variant="secondary" icon="fa-rotate-right" :loading="loading" @click="refresh">Actualizar</BaseButton><router-link v-if="auth.canSell" to="/punto-venta" class="btn btn-primary"><i class="fas fa-plus" aria-hidden="true"></i>Nueva venta</router-link><router-link v-else to="/productos" class="btn btn-primary">Ver productos</router-link></div></div>
+
+    <div class="dashboard-metrics" :class="{'inventory-metrics':!auth.canSell}">
+      <section v-if="auth.canSell" class="today-sales" aria-label="Ventas de hoy"><div class="today-sales-title"><h2>Ventas de hoy</h2><i class="fas fa-cash-register" aria-hidden="true"></i></div><div v-if="loading" class="sales-skeleton" aria-label="Cargando ventas"></div><strong v-else>{{ formatCurrency(sales.ventasDelDia.total) }}</strong><div class="today-sales-footer"><span>{{ sales.ventasDelDia.cantidad }} operaciones completadas</span><router-link to="/ventas" aria-label="Consultar las ventas de hoy"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></router-link></div></section>
+      <div v-if="auth.canSell" class="dashboard-stat"><span class="stat-icon"><i class="fas fa-receipt" aria-hidden="true"></i></span><MetricCard title="Promedio por venta" :value="formatCurrency(averageToday)" hint="Importe por operación de hoy" :loading="loading" /></div>
+      <router-link to="/productos?stock=bajo" class="dashboard-stat"><span class="stat-icon"><i class="fas fa-box-open" aria-hidden="true"></i></span><MetricCard title="Necesitan reposición" :value="products.productosStockBajo.length" :hint="`${out} productos agotados`" :loading="loading" /><i class="stat-arrow fas fa-arrow-up-right-from-square" aria-hidden="true"></i></router-link>
+      <router-link to="/productos" class="dashboard-stat"><span class="stat-icon"><i class="fas fa-boxes-stacked" aria-hidden="true"></i></span><MetricCard title="Productos en catálogo" :value="products.totalProductos" hint="Explorar inventario" :loading="loading" /><i class="stat-arrow fas fa-arrow-up-right-from-square" aria-hidden="true"></i></router-link>
+    </div>
+    <div v-if="products.error || sales.error" class="error-message" role="alert">No pudimos actualizar parte del resumen. Recarga la página para volver a intentarlo.</div>
+    <div class="overview-grid" v-if="auth.isAdmin">
+      <section class="card trend-panel" aria-labelledby="trend-heading"><div class="card-header"><div><h2 id="trend-heading">Actividad de ventas</h2><p>El ritmo de tu negocio, día a día.</p></div><div class="period-tabs" role="group" aria-label="Período de actividad"><button v-for="days in [7,30]" :key="days" :aria-pressed="period===days" :class="{active:period===days}" @click="period=days;loadTrend()">{{ days }} días</button></div></div><div class="card-body"><div class="trend-summary"><strong>{{ trendLoading?'—':formatCurrency(trendTotal) }}</strong><span>{{ trendCount }} ventas en el período</span></div><p v-if="trendError" class="error-message" role="alert">{{ trendError }} <button class="text-link" @click="loadTrend">Reintentar</button></p><div v-else-if="trendLoading" class="chart-loading" aria-label="Cargando ventas"></div><DashboardSalesTrend v-else :points="trend" /></div></section>
+      <section class="card inventory-panel" aria-labelledby="inventory-heading"><div class="card-header"><h2 id="inventory-heading">Tu inventario</h2><i class="fas fa-boxes-stacked" aria-hidden="true"></i></div><div class="card-body"><div class="inventory-visual"><svg viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="62" fill="none" stroke="#f1f1f1" stroke-width="12"/><circle cx="80" cy="80" r="62" fill="none" stroke="#48735b" stroke-width="12" :stroke-dasharray="`${healthyPercent*3.896} 389.6`" stroke-linecap="round" transform="rotate(-90 80 80)"/></svg><div><strong>{{ loading?'—':healthyPercent+'%' }}</strong><span>con stock suficiente</span></div></div><p class="inventory-copy">{{ healthy }} de {{ products.totalProductos }} productos listos para vender.</p><dl class="inventory-legend"><div><dt><span class="legend-dot stock-healthy"></span>Stock suficiente</dt><dd>{{ healthy }}</dd></div><div><dt><span class="legend-dot stock-low"></span>Por reponer</dt><dd>{{ lowOnly }}</dd></div><div><dt><span class="legend-dot stock-out"></span>Agotados</dt><dd>{{ out }}</dd></div></dl><router-link to="/productos" class="inventory-link">Explorar inventario <i class="fas fa-arrow-right" aria-hidden="true"></i></router-link></div></section>
+    </div>
+    <div v-if="auth.isAdmin" class="insights-grid">
+      <section class="card best-panel" aria-labelledby="best-heading"><div class="card-header"><div><h2 id="best-heading">Los más vendidos</h2><p>Productos que más se mueven · {{ period }} días</p></div><i class="fas fa-arrow-trend-up" aria-hidden="true"></i></div><div v-if="trendLoading" class="insight-loading" aria-label="Cargando productos"></div><ol v-else-if="bestSellers.length" class="best-list"><li v-for="(product,index) in bestSellers" :key="product.codigo+'-'+index"><span class="product-rank">{{ index+1 }}</span><div class="best-product"><div><strong>{{ product.producto }}</strong><span>{{ product.cantidad }} u.</span></div><div class="product-meter" aria-hidden="true"><span :style="{width:100*Number(product.cantidad)/bestMax+'%'}"></span></div></div></li></ol><p v-else class="empty-state">No hay ventas en este período.</p></section>
+      <section class="card payments-panel" aria-labelledby="payments-heading"><div class="card-header"><div><h2 id="payments-heading">Así te pagan</h2><p>Distribución de ventas · {{ period }} días</p></div><i class="fas fa-wallet" aria-hidden="true"></i></div><div v-if="trendLoading" class="insight-loading" aria-label="Cargando métodos de pago"></div><ul v-else-if="payments.length" class="payment-breakdown"><li v-for="(method,index) in payments" :key="method.metodo"><div class="payment-method-icon"><i :class="['fas',method.metodo==='Efectivo'?'fa-money-bill-wave':method.metodo==='Tarjeta'?'fa-credit-card':'fa-arrow-right-arrow-left']" aria-hidden="true"></i></div><div class="payment-method-info"><div><strong>{{ method.metodo }}</strong><span>{{ formatCurrency(method.total) }}</span></div><div class="payment-meter" aria-hidden="true"><span :class="'payment-color-'+index" :style="{width:method.porcentaje+'%'}"></span></div><small>{{ method.cantidad }} ventas <span>{{ method.porcentaje }}%</span></small></div></li></ul><p v-else class="empty-state">Aún no hay pagos registrados.</p></section>
+    </div>
+    <div class="activity-grid" :class="{'inventory-only':!auth.canSell}">
+      <section v-if="auth.canSell" class="card recent-panel" aria-labelledby="recent-heading"><div class="card-header"><h2 id="recent-heading">Últimas ventas</h2><router-link to="/ventas" class="text-link">Ver historial <i class="fas fa-arrow-right" aria-hidden="true"></i></router-link></div><div class="recent-table-wrap"><table class="table recent-table"><thead><tr><th scope="col">Boleta</th><th scope="col">Pago</th><th scope="col" class="cashier-column">Cajero</th><th scope="col" class="text-right">Total</th></tr></thead><tbody><tr v-for="sale in recent" :key="sale.id"><td><strong>{{ sale.numero_boleta }}</strong><small>{{ formatDate(sale.fecha,true) }}</small></td><td><span class="payment-label">{{ sale.metodo_pago_nombre }}</span></td><td class="cashier-column">{{ sale.cajero_nombre }}</td><td class="text-right amount-cell">{{ formatCurrency(sale.total) }}</td></tr><tr v-if="!loading && !recent.length"><td colspan="4" class="table-empty">Aún no hay ventas hoy. Registra la primera desde el punto de venta.</td></tr></tbody></table></div></section>
+      <section class="card replenish-panel" aria-labelledby="replenish-heading"><div class="card-header"><h2 id="replenish-heading">Por reponer <span class="count-badge">{{ products.productosStockBajo.length }}</span></h2><router-link to="/productos?stock=bajo" class="text-link">Ver todos</router-link></div><ul class="replenish-list"><li v-for="product in low" :key="product.id"><span><strong>{{ product.nombre }}</strong><small>{{ product.categoria_nombre }}</small></span><span class="stock-pill" :class="{'stock-zero':!Number(product.stock)}">{{ product.stock }} <small>u.</small></span></li></ul><p v-if="!loading && !low.length" class="empty-state">Tu inventario tiene stock suficiente.</p><router-link v-if="auth.canManageInventory && low.length" to="/compras" class="replenish-action"><i class="fas fa-bag-shopping" aria-hidden="true"></i>Registrar una compra</router-link></section>
+    </div>
+  </div>
+</template>
+
 <style scoped>
-.dashboard {
-  width: 100%;
-}
+.overview-grid,.activity-grid{display:grid;gap:20px}.overview-grid{margin-bottom:24px}.activity-grid{align-items:start}.card-header h2{font-size:15px}.card-header p{font-size:12px;color:var(--color-text-light);margin-top:4px}.trend-panel .card-header{border-bottom:0;padding-bottom:0}.trend-summary{display:flex;align-items:baseline}.trend-summary strong{font-weight:600;letter-spacing:-.7px;font-variant-numeric:tabular-nums}.trend-summary>span{font-size:12px;color:var(--color-text-light)}.chart-loading{height:300px;background:#f5f5f5;border-radius:8px}.inventory-panel .card-header>i{color:#777;font-size:15px}.inventory-legend>div{display:flex;justify-content:space-between;gap:12px;font-size:12px}.inventory-legend dt{display:flex;align-items:center;gap:8px;color:var(--color-text-light)}.inventory-legend dd{font-weight:600;font-variant-numeric:tabular-nums}.legend-dot{width:6px;height:6px;border-radius:2px}.inventory-link{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;border-top:1px solid var(--color-divider)}.inventory-link:hover{color:var(--color-action)}.recent-table{white-space:normal}.recent-table td{padding:14px 22px}.recent-table th{padding:12px 22px}.recent-table td strong{display:block;font-size:12px;font-weight:600}.recent-table td small{display:block;font-size:12px;color:var(--color-text-light);margin-top:3px;white-space:nowrap}.amount-cell{font-weight:600;white-space:nowrap}.cashier-column{font-size:12px}.replenish-list{list-style:none;padding:0 22px}.replenish-list li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 0;border-bottom:1px solid var(--color-divider)}.replenish-list li:last-child{border-bottom:0}.replenish-list li>span:first-child{min-width:0}.replenish-list strong{display:block;font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:24ch}.replenish-list small{display:block;font-size:12px;color:var(--color-text-light);margin-top:3px}.stock-pill{padding:3px 8px;border-radius:5px;background:#fff2eb;color:#80571d;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}.stock-pill small{display:inline;color:inherit;font-size:12px}.stock-zero{background:#f9e9e5;color:#a83d2b}.count-badge{display:inline-block;font-size:12px;border-radius:5px;padding:3px 6px;vertical-align:middle;margin-left:4px}.replenish-action{display:flex;justify-content:center;align-items:center;gap:8px;min-height:44px;margin:4px 20px 16px;font-size:12px;border:1px solid var(--color-border);border-radius:7px}.recent-table-wrap{min-width:0}.replenish-panel .card-header{padding:20px 22px}
+@media(max-width:1200px){.recent-table td,.recent-table th{padding-inline:16px}}
+@media(max-width:850px){.replenish-list strong{max-width:45ch}}
+@media(max-width:650px){.cashier-column{display:none}.recent-table td,.recent-table th{font-size:12px}.card-header{gap:12px}.card-header h2{font-size:14px}.card-header .text-link{font-size:12px}.replenish-list strong{max-width:32ch}}
+/* A stronger retail rhythm, with the working data kept in the foreground. */
+.dashboard-actions{display:flex;align-items:center;gap:10px}.dashboard .page-header{margin-bottom:28px}.dashboard-metrics{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:16px;margin-bottom:24px}.dashboard-metrics.inventory-metrics{grid-template-columns:1fr 1fr}.today-sales{background:var(--color-action);color:#fff;padding:20px 22px;border-radius:12px;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:12px}.today-sales-title{display:flex;align-items:center;justify-content:space-between;gap:12px}.today-sales-title h2{font-size:13px;font-weight:500}.today-sales-title>i{font-size:20px;opacity:.8}.today-sales>strong{font-size:32px;line-height:1.2;letter-spacing:-.8px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.today-sales-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:#ffe8e8}.today-sales-footer a{display:grid;place-items:center;width:32px;height:32px;border:1px solid #ffffff66;border-radius:7px;color:#fff}.sales-skeleton{height:38px;width:70%;background:#ffffff44;border-radius:5px}.dashboard-stat{position:relative;padding:20px;background:#fff;border:1px solid var(--color-border);border-radius:12px;min-width:0}.stat-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:#f5f5f5;color:#666;font-size:15px;margin-bottom:14px}.dashboard-stat :deep(.metric-card){padding:0!important;border:0!important;background:transparent!important}.dashboard-stat :deep(.metric-title){font-size:12px;margin-bottom:8px}.dashboard-stat :deep(.metric-value){font-size:28px;letter-spacing:-.7px}.dashboard-stat :deep(.metric-hint){font-size:12px;line-height:1.5}.stat-arrow{position:absolute;right:18px;top:22px;font-size:12px;color:#888}.dashboard-stat:is(a):hover{border-color:#d5abab}.dashboard-stat:is(a):hover .stat-arrow{color:var(--color-action)}
+.overview-grid{grid-template-columns:minmax(0,1.85fr) minmax(280px,1fr)}.trend-panel .card-body{padding-top:18px}.trend-summary{justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}.trend-summary strong{font-size:28px}.period-tabs{display:flex;gap:3px;background:#f4f4f4;padding:3px;border-radius:8px;flex-shrink:0}.period-tabs button{min-height:36px;padding:7px 12px;border:1px solid transparent;border-radius:6px;font-size:12px;background:transparent;color:var(--color-text-light)}.period-tabs button.active{background:#fff;border-color:var(--color-border);color:var(--color-action);font-weight:600}.period-tabs button:hover:not(.active){color:var(--color-text)}
+.inventory-panel .card-body{display:block;padding-top:14px}.inventory-visual{position:relative;width:172px;height:172px;margin:0 auto 12px}.inventory-visual svg{width:100%;height:100%;display:block}.inventory-visual>div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.inventory-visual strong{font-size:32px;letter-spacing:-1px;font-weight:600;font-variant-numeric:tabular-nums}.inventory-visual span{font-size:11px;color:var(--color-text-light)}.inventory-copy{text-align:center;max-width:none;font-size:12px}.inventory-legend{margin-top:16px}.inventory-legend>div{margin:10px 0}.inventory-link{padding-top:14px;margin-top:14px}.stock-healthy{background:#48735b}.stock-low{background:#9b9b9b}.stock-out{background:#d90000}
+.insights-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(280px,1fr);gap:20px;margin-bottom:24px}.insights-grid .card-header>i{color:#777;font-size:17px}.best-list{list-style:none;padding:6px 24px 18px;display:grid;grid-template-columns:1fr 1fr;column-gap:28px}.best-list li{display:flex;align-items:center;gap:12px;padding:16px 0;min-width:0}.product-rank{font-size:13px;font-weight:600;color:#888;min-width:16px}.best-product{min-width:0;flex:1}.best-product>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}.best-product strong{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.best-product>div>span{font-size:12px;white-space:nowrap;color:var(--color-text-light);font-variant-numeric:tabular-nums}.product-meter,.payment-meter{height:5px;background:#f3f3f3;border-radius:3px;overflow:clip}.product-meter>span{display:block;height:100%;background:#d90000;border-radius:3px}.best-list li:nth-child(n+2) .product-meter>span{background:#e89b9b}.payment-breakdown{list-style:none;padding:8px 22px 14px}.payment-breakdown li{display:flex;align-items:center;gap:12px;padding:12px 0}.payment-method-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;border:1px solid var(--color-border);color:#666;font-size:14px;flex-shrink:0}.payment-method-info{flex:1;min-width:0}.payment-method-info>div:first-child{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;margin-bottom:8px}.payment-method-info strong{font-weight:500}.payment-method-info>div>span{font-variant-numeric:tabular-nums;white-space:nowrap}.payment-meter>span{display:block;height:100%;border-radius:3px;background:#8a8a8a}.payment-meter>.payment-color-0{background:#d90000}.payment-meter>.payment-color-1{background:#de9393}.payment-method-info small{display:flex;justify-content:space-between;color:var(--color-text-light);font-size:11px;margin-top:5px}.insight-loading{height:172px;margin:22px;background:#f5f5f5;border-radius:8px}.activity-grid{grid-template-columns:minmax(0,1.85fr) minmax(280px,1fr)}.activity-grid.inventory-only{grid-template-columns:1fr}.recent-table th{background:#fafafa}.recent-table td:first-child strong::before{content:'';display:inline-block;width:5px;height:5px;background:#48735b;border-radius:50%;margin-right:7px;vertical-align:middle}.count-badge{background:#fff0f0;color:var(--color-action)}.replenish-action:hover{background:#fafafa}.payment-label{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:4px 7px;border:1px solid var(--color-border);border-radius:5px;white-space:nowrap}
+@media(max-width:1250px){.dashboard-metrics{grid-template-columns:1.2fr 1fr;gap:14px}.today-sales{min-height:174px}.dashboard-stat{padding:20px}.dashboard-stat .stat-icon{position:absolute;right:20px;top:20px}.dashboard-stat .stat-arrow{top:auto;bottom:20px}.dashboard-stat :deep(.metric-title){max-width:75%;margin-top:4px}.dashboard-stat :deep(.metric-value){font-size:30px}.dashboard-stat :deep(.metric-hint){margin-top:12px}.best-list{grid-template-columns:1fr}.best-list li{padding-block:12px}.overview-grid,.insights-grid,.activity-grid{grid-template-columns:minmax(0,1.6fr) minmax(270px,1fr);gap:16px}.inventory-visual{width:160px;height:160px}}
+@media(max-width:850px){.overview-grid,.insights-grid,.activity-grid{grid-template-columns:1fr}.best-list{grid-template-columns:1fr 1fr}.inventory-panel .card-body{display:grid;grid-template-columns:180px 1fr;align-items:center;column-gap:28px}.inventory-visual{grid-column:1;grid-row:1/3;margin:0 auto}.inventory-copy{grid-column:2;text-align:left}.inventory-legend{grid-column:2;grid-row:2;margin-top:0}.inventory-link{grid-column:1/-1}.payment-breakdown{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.payment-breakdown li{align-items:flex-start;gap:8px}.payment-method-info>div:first-child{flex-direction:column;align-items:flex-start;gap:4px}.payment-method-info small{flex-direction:column;gap:2px}}
+@media(max-width:600px){.dashboard .page-header{gap:18px;margin-bottom:22px}.dashboard-actions{width:100%}.dashboard-actions>.btn{flex:1}.dashboard-actions :deep(.base-button){padding-inline:12px}.dashboard-metrics{grid-template-columns:1fr 1fr;gap:10px}.today-sales{grid-column:1/-1;min-height:170px;padding:20px}.today-sales>strong{font-size:38px}.dashboard-stat{padding:16px}.dashboard-stat .stat-icon{position:static;margin-bottom:12px;width:30px;height:30px;font-size:13px}.dashboard-stat :deep(.metric-title){max-width:100%;font-size:11px;min-height:32px;margin:0 0 6px}.dashboard-stat :deep(.metric-value){font-size:27px;letter-spacing:-.7px}.dashboard-stat :deep(.metric-hint){font-size:11px;margin-top:8px;max-width:18ch}.dashboard-stat .stat-arrow{display:none}.dashboard-metrics:not(.inventory-metrics)>.dashboard-stat:last-child{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:14px 16px}.dashboard-metrics:not(.inventory-metrics)>.dashboard-stat:last-child .stat-icon{margin:0;flex-shrink:0}.dashboard-metrics:not(.inventory-metrics)>.dashboard-stat:last-child :deep(.metric-card){display:grid;grid-template-columns:1fr auto;column-gap:20px;width:100%}.dashboard-metrics:not(.inventory-metrics)>.dashboard-stat:last-child :deep(.metric-title){min-height:0;margin:0}.dashboard-metrics:not(.inventory-metrics)>.dashboard-stat:last-child :deep(.metric-value){grid-column:2;grid-row:1/3;font-size:25px;align-self:center}.dashboard-metrics:not(.inventory-metrics)>.dashboard-stat:last-child :deep(.metric-hint){margin-top:3px}.trend-summary strong{font-size:26px}.trend-panel .card-body{padding:16px}.trend-panel .card-header{align-items:flex-start}.trend-panel .card-header p{max-width:23ch}.period-tabs button{min-height:40px;padding:8px}.inventory-panel .card-body{display:block}.inventory-visual{margin:0 auto 10px}.inventory-copy{text-align:center}.inventory-legend{margin-top:16px}.best-list{grid-template-columns:1fr;padding-inline:20px}.best-list li{padding-block:14px}.payment-breakdown{display:block}.payment-breakdown li{align-items:center}.payment-method-info>div:first-child{flex-direction:row;align-items:center}.payment-method-info small{flex-direction:row}.recent-table td,.recent-table th{padding:12px 10px}.recent-table td small{font-size:11px}.payment-label{font-size:10px;padding:3px 5px}.recent-table .amount-cell{font-size:12px}.card-header p{font-size:12px}.insights-grid{gap:16px}.dashboard-actions .base-button{min-height:44px}}
 
-.metrics-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: var(--spacing-lg);
-  margin-bottom: var(--spacing-xl);
-}
-
-.content-grid {
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: var(--spacing-lg);
-}
-
-.stock-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-sm);
-}
-
-.stock-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: var(--spacing-md);
-  background: var(--color-background);
-  border-radius: var(--border-radius);
-  transition: background var(--transition-fast);
-}
-
-.stock-item:hover {
-  background: var(--color-border);
-}
-
-.stock-name {
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text);
-}
-
-.stock-value {
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
-}
-
-.stock-current {
-  color: var(--color-danger);
-}
-
-.stock-min {
-  color: var(--color-text-muted);
-}
-
-/* Responsive */
-@media (max-width: 1024px) {
-  .content-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 767px) {
-  .metrics-grid {
-    grid-template-columns: 1fr;
-    gap: var(--spacing-md);
-    margin-bottom: var(--spacing-lg);
-  }
-
-  .content-grid {
-    gap: var(--spacing-md);
-  }
-}
 </style>

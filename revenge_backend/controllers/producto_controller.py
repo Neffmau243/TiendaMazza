@@ -69,7 +69,7 @@ class ProductoController:
                 stock=data.get('stock', 0),
                 stock_minimo=data.get('stock_minimo', 5),
                 imagen_url=data.get('imagen_url'),
-                created_by=data.get('created_by')
+                created_by=request.usuario_actual['id']
             )
             
             return success_response(
@@ -117,7 +117,7 @@ class ProductoController:
     
     @staticmethod
     @validar_json
-    @validar_campos_requeridos('cantidad', 'tipo_ajuste', 'motivo', 'usuario_id')
+    @validar_campos_requeridos('cantidad', 'tipo_ajuste', 'motivo')
     def ajustar_stock(producto_id):
         """POST /api/productos/<id>/ajustar-stock"""
         try:
@@ -128,7 +128,7 @@ class ProductoController:
                 cantidad=data['cantidad'],
                 tipo_ajuste=data['tipo_ajuste'],
                 motivo=data['motivo'],
-                usuario_id=data['usuario_id']
+                usuario_id=request.usuario_actual['id']
             )
             
             return success_response(message="Stock ajustado exitosamente")

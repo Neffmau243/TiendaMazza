@@ -169,30 +169,42 @@ class VentaModel:
         return Database.execute_query(query, tuple(params), fetch_all=True)
     
     @staticmethod
-    def generar_numero_boleta():
-        """Genera el siguiente número de boleta"""
-        query = """
-            SELECT numero_boleta FROM ventas 
-            ORDER BY id DESC LIMIT 1
-        """
-        ultima_venta = Database.execute_query(query, fetch_one=True)
-        
-        if ultima_venta:
-            ultimo_numero = ultima_venta['numero_boleta']
-            # Extraer número (formato: B-00001)
-            try:
-                numero = int(ultimo_numero.split('-')[1])
-                nuevo_numero = numero + 1
-            except:
-                nuevo_numero = 1
-        else:
-            nuevo_numero = 1
-        
-        return f"B-{nuevo_numero:05d}"
-    
+    def generar_numero_boleta(venta_id):
+        """El ID asignado por MySQL no se repite entre cajas concurrentes."""
+        return f'B-{venta_id:05d}'
+
     @staticmethod
     def verificar_numero_boleta_existe(numero_boleta):
         """Verifica si un número de boleta ya existe"""
         query = "SELECT id FROM ventas WHERE numero_boleta = %s"
         resultado = Database.execute_query(query, (numero_boleta,), fetch_one=True)
         return resultado is not None
+
+    @staticmethod
+    def listar_pagina(limite=25, offset=0, fecha_inicio=None, fecha_fin=None, buscar='', **filters):
+        from utils.validation import integer, date_range
+        limite = min(integer(limite, 'Limite'), 1000)
+        offset = integer(offset, 'Offset', minimum=0)
+        date_range(fecha_inicio, fecha_fin)
+        conditions = []
+        params = []
+        if fecha_inicio:
+            conditions.append('v.fecha >= %s')
+            params.append(fecha_inicio)
+        if fecha_fin:
+            conditions.append('v.fecha < DATE_ADD(%s, INTERVAL 1 DAY)')
+            params.append(fecha_fin)
+        if buscar:
+            conditions.append('(v.numero_boleta LIKE %s OR u.nombre LIKE %s OR mp.nombre LIKE %s)')
+            params.extend(['%' + buscar + '%'] * 3)
+        for name, column in {'cajero': 'v.cajero_id', 'metodo_pago': 'v.metodo_pago_id'}.items():
+            if filters.get(name):
+                conditions.append(column + ' = %s')
+                params.append(integer(filters[name], name))
+        where = ' WHERE ' + ' AND '.join(conditions) if conditions else ''
+        source = ' FROM ventas v INNER JOIN usuarios u ON v.cajero_id = u.id INNER JOIN metodos_pago mp ON v.metodo_pago_id = mp.id'
+        with Database.get_cursor() as cursor:
+            cursor.execute('SELECT COUNT(*) AS total, COALESCE(SUM(v.total), 0) AS monto_total' + source + where, params)
+            totals = cursor.fetchone()
+            cursor.execute('SELECT v.*, u.nombre AS cajero_nombre, mp.nombre AS metodo_pago_nombre' + source + where + ' ORDER BY v.fecha DESC, v.id DESC LIMIT %s OFFSET %s', params + [limite, offset])
+            return {'items': cursor.fetchall(), 'pagination': {**totals, 'limite': limite, 'offset': offset}}

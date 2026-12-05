@@ -1,13 +1,13 @@
 <!-- components/common/Toast.vue -->
 <template>
-  <div class="toast" :class="[`toast-${type}`, { 'toast-show': show }]">
+  <div role="status" class="toast" :class="[`toast-${type}`, { 'toast-show': show }]">
     <div class="toast-icon">
       <i :class="iconClass"></i>
     </div>
     <div class="toast-content">
       <p class="toast-message">{{ message }}</p>
     </div>
-    <button class="toast-close" @click="$emit('close')">
+    <button aria-label="Cerrar aviso" class="toast-close" @click="$emit('close')">
       <i class="fas fa-times"></i>
     </button>
   </div>
@@ -46,87 +46,5 @@ const iconClass = computed(() => {
 </script>
 
 <style scoped>
-.toast {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-width: 300px;
-  max-width: 500px;
-  padding: 1rem;
-  background: white;
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  margin-bottom: 0.75rem;
-  opacity: 0;
-  transform: translateX(100%);
-  transition: all 0.3s ease;
-}
-
-.toast-show {
-  opacity: 1;
-  transform: translateX(0);
-}
-
-.toast-icon {
-  font-size: 1.5rem;
-  flex-shrink: 0;
-}
-
-.toast-success {
-  border-left: 4px solid var(--color-success);
-}
-
-.toast-success .toast-icon {
-  color: var(--color-success);
-}
-
-.toast-error {
-  border-left: 4px solid var(--color-danger);
-}
-
-.toast-error .toast-icon {
-  color: var(--color-danger);
-}
-
-.toast-warning {
-  border-left: 4px solid var(--color-warning);
-}
-
-.toast-warning .toast-icon {
-  color: var(--color-warning);
-}
-
-.toast-info {
-  border-left: 4px solid var(--color-info);
-}
-
-.toast-info .toast-icon {
-  color: var(--color-info);
-}
-
-.toast-content {
-  flex: 1;
-}
-
-.toast-message {
-  margin: 0;
-  color: #333;
-  font-size: 0.875rem;
-  line-height: 1.4;
-}
-
-.toast-close {
-  background: none;
-  border: none;
-  color: #999;
-  cursor: pointer;
-  padding: 0.25rem;
-  font-size: 1rem;
-  flex-shrink: 0;
-  transition: color 0.2s;
-}
-
-.toast-close:hover {
-  color: #333;
-}
+.toast{display:flex;align-items:center;gap:12px;max-width:390px;padding:14px 16px;background:#fff;border:1px solid var(--color-border);border-radius:10px;box-shadow:var(--shadow-lg);margin-bottom:8px;font-size:12px}.toast-icon{font-size:16px;color:var(--color-success)}.toast-error .toast-icon{color:var(--color-danger)}.toast-warning .toast-icon{color:var(--color-warning)}.toast-info .toast-icon{color:var(--color-info)}.toast-content{flex:1;min-width:0}.toast-message{line-height:1.6}.toast-close{display:grid;place-items:center;width:32px;height:32px;background:transparent;border:0;border-radius:6px;color:var(--color-text-light);flex-shrink:0}.toast-close:hover{background:#f2f2f2}
 </style>

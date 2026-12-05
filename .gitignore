@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.py[cod]
+.local/
+.pytest_cache/
+release/

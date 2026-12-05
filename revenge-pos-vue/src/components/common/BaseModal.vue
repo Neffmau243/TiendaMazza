@@ -1,208 +1,34 @@
-<!-- components/common/BaseModal.vue -->
-<template>
-  <Teleport to="body">
-    <Transition name="modal">
-      <div v-if="props.show" class="modal-overlay" @click="handleOverlayClick">
-        <div class="modal-container" :class="`modal-${size}`" @click.stop>
-          <div class="modal-header">
-            <h3 class="modal-title">{{ title }}</h3>
-            <button class="modal-close" @click="$emit('close')">
-              <i class="fas fa-times"></i>
-            </button>
-          </div>
-          <div class="modal-body">
-            <slot />
-          </div>
-          <div v-if="$slots.footer" class="modal-footer">
-            <slot name="footer" />
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
-</template>
-
 <script setup>
-const props = defineProps({
-  show: {
-    type: Boolean,
-    default: false
-  },
-  title: {
-    type: String,
-    required: true
-  },
-  size: {
-    type: String,
-    default: 'medium',
-    validator: (value) => ['small', 'medium', 'large'].includes(value)
-  },
-  closeOnOverlay: {
-    type: Boolean,
-    default: true
-  }
-})
-
-const emit = defineEmits(['close'])
-
-const handleOverlayClick = () => {
-  if (props.closeOnOverlay) {
-    emit('close')
-  }
+import { ref, watch, onMounted, onBeforeUnmount, useId } from 'vue'
+const props=defineProps({show:Boolean,title:{type:String,required:true},size:{type:String,default:'medium'},closeOnOverlay:{type:Boolean,default:true}})
+const emit=defineEmits(['close'])
+const modal=ref(null)
+const titleId=useId()
+let previousOverflow=''
+const sync=()=>{
+  if(!modal.value)return
+  if(props.show && !modal.value.open){
+    previousOverflow=document.documentElement.style.overflow
+    document.documentElement.style.overflow='hidden'
+    modal.value.showModal()
+    modal.value.querySelector('input:not([disabled]),select:not([disabled])')?.focus()
+  }else if(!props.show && modal.value.open){modal.value.close();document.documentElement.style.overflow=previousOverflow}
 }
+watch(()=>props.show,sync,{flush:'post'})
+onMounted(sync)
+onBeforeUnmount(()=>{if(modal.value?.open){modal.value.close();document.documentElement.style.overflow=previousOverflow}})
+const closeOnBackdrop=event=>{if(!props.closeOnOverlay || event.target!==modal.value)return;const r=modal.value.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)emit('close')}
 </script>
 
+<template>
+  <Teleport to="body"><dialog ref="modal" :aria-labelledby="titleId" :class="['modal-dialog',`modal-${size}`]" @cancel.prevent="emit('close')" @click="closeOnBackdrop">
+    <div class="modal-header"><h2 :id="titleId">{{ title }}</h2><button class="modal-close" type="button" aria-label="Cerrar ventana" @click="emit('close')"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>
+    <div class="modal-body"><slot /></div>
+    <div v-if="$slots.footer" class="modal-footer"><slot name="footer" /></div>
+  </dialog></Teleport>
+</template>
+
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.6);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
-  padding: 2rem 1rem;
-  overflow-y: auto;
-}
-
-.modal-container {
-  background: white;
-  border-radius: var(--border-radius-lg);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-  max-height: 85vh;
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  margin: auto;
-}
-
-.modal-small {
-  max-width: 400px;
-}
-
-.modal-medium {
-  max-width: 600px;
-}
-
-.modal-large {
-  max-width: 900px;
-}
-
-.modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1.5rem;
-  border-bottom: 1px solid #eee;
-}
-
-.modal-title {
-  margin: 0;
-  font-size: 1.25rem;
-  color: var(--color-texto);
-}
-
-.modal-close {
-  background: none;
-  border: none;
-  font-size: 1.5rem;
-  color: #999;
-  cursor: pointer;
-  padding: 0.25rem;
-  transition: color var(--transition-base);
-}
-
-.modal-close:hover {
-  color: var(--color-texto);
-}
-
-.modal-body {
-  padding: 1.5rem;
-  overflow-y: auto;
-  flex: 1;
-}
-
-.modal-footer {
-  padding: 1.5rem;
-  border-top: 1px solid #eee;
-  display: flex;
-  gap: 1rem;
-  justify-content: flex-end;
-}
-
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.modal-enter-active .modal-container,
-.modal-leave-active .modal-container {
-  transition: transform 0.3s ease;
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from .modal-container,
-.modal-leave-to .modal-container {
-  transform: scale(0.9);
-}
-
-@media (max-width: 767px) {
-  .modal-overlay {
-    padding: 0;
-    align-items: flex-end;
-  }
-
-  .modal-container {
-    max-height: 95vh;
-    border-radius: var(--border-radius-lg) var(--border-radius-lg) 0 0;
-    max-width: 100% !important;
-  }
-
-  .modal-header {
-    padding: 1rem;
-  }
-
-  .modal-title {
-    font-size: 1.125rem;
-  }
-
-  .modal-body {
-    padding: 1rem;
-  }
-
-  .modal-footer {
-    padding: 1rem;
-    flex-direction: column-reverse;
-  }
-
-  .modal-footer button {
-    width: 100%;
-  }
-
-  .modal-enter-from .modal-container,
-  .modal-leave-to .modal-container {
-    transform: translateY(100%);
-  }
-}
-
-@media (min-width: 768px) and (max-width: 1023px) {
-  .modal-small {
-    max-width: 90%;
-  }
-
-  .modal-medium {
-    max-width: 90%;
-  }
-
-  .modal-large {
-    max-width: 90%;
-  }
-}
+.modal-dialog{position:fixed;inset:0;border:0;border-radius:16px;margin:auto;width:calc(100% - 32px);max-width:540px;max-height:calc(100dvh - 48px);padding:0;color:var(--color-text);background:#fff;box-shadow:var(--shadow-xl);overflow-y:auto}.modal-dialog::backdrop{background:#17251f70}.modal-large{max-width:860px}.modal-small{max-width:420px}.modal-header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:20px 24px;border-bottom:1px solid var(--color-border);position:sticky;top:0;background:#fff;z-index:2}.modal-header h2{font-size:18px}.modal-close{display:grid;place-items:center;width:40px;height:40px;background:#f3f3f3;border:0;border-radius:8px;color:var(--color-text-light)}.modal-close:hover{background:#eeeeee}.modal-body{padding:24px}.modal-body :deep(.base-input){margin-bottom:16px}.modal-footer{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:18px 24px;border-top:1px solid var(--color-border);background:#fafafa;position:sticky;bottom:0}
+@media(max-width:600px){.modal-dialog{max-height:calc(100dvh - 24px);border-radius:12px}.modal-body{padding:20px}.modal-header,.modal-footer{padding:16px 20px}}
 </style>

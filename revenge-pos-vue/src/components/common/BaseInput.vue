@@ -15,14 +15,20 @@
         :placeholder="placeholder"
         :disabled="disabled"
         :required="required"
+        :aria-label="label || placeholder"
+        :aria-invalid="!!error"
+        :aria-describedby="error || hint ? `${id}-help` : undefined"
+        :min="min"
+        :step="step"
+        @keydown.enter="$emit('enter', $event)"
         :class="['input-field', { 'has-icon': icon, 'has-error': error }]"
         @input="$emit('update:modelValue', $event.target.value)"
         @blur="$emit('blur')"
         @focus="$emit('focus')"
       />
     </div>
-    <span v-if="error" class="input-error">{{ error }}</span>
-    <span v-else-if="hint" class="input-hint">{{ hint }}</span>
+    <span v-if="error" :id="`${id}-help`" class="input-error" role="alert">{{ error }}</span>
+    <span v-else-if="hint" :id="`${id}-help`" class="input-hint">{{ hint }}</span>
   </div>
 </template>
 
@@ -69,10 +75,18 @@ defineProps({
   required: {
     type: Boolean,
     default: false
+  },
+  min: {
+    type: [String, Number],
+    default: undefined
+  },
+  step: {
+    type: [String, Number],
+    default: undefined
   }
 })
 
-defineEmits(['update:modelValue', 'blur', 'focus'])
+defineEmits(['update:modelValue', 'blur', 'focus', 'enter'])
 
 const inputRef = ref(null)
 
@@ -84,77 +98,3 @@ defineExpose({
   focus
 })
 </script>
-
-<style scoped>
-.base-input {
-  margin-bottom: 1rem;
-}
-
-.input-label {
-  display: block;
-  margin-bottom: 0.5rem;
-  font-weight: 500;
-  color: var(--color-texto);
-  font-size: 0.875rem;
-}
-
-.required {
-  color: var(--color-danger);
-  margin-left: 0.25rem;
-}
-
-.input-wrapper {
-  position: relative;
-}
-
-.input-icon {
-  position: absolute;
-  left: 1rem;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #999;
-  pointer-events: none;
-}
-
-.input-field {
-  width: 100%;
-  padding: 0.75rem 1rem;
-  border: 2px solid #e0e0e0;
-  border-radius: var(--border-radius);
-  font-size: 1rem;
-  transition: border-color var(--transition-base);
-  background: white;
-}
-
-.input-field.has-icon {
-  padding-left: 2.75rem;
-}
-
-.input-field:focus {
-  outline: none;
-  border-color: var(--color-azul);
-}
-
-.input-field:disabled {
-  background: #f5f5f5;
-  cursor: not-allowed;
-}
-
-.input-field.has-error {
-  border-color: var(--color-danger);
-}
-
-.input-error {
-  display: block;
-  margin-top: 0.25rem;
-  color: var(--color-danger);
-  font-size: 0.875rem;
-}
-
-.input-hint {
-  display: block;
-  margin-top: 0.25rem;
-  color: #666;
-  font-size: 0.875rem;
-}
-</style>

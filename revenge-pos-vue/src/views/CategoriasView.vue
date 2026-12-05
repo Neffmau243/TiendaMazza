@@ -2,13 +2,13 @@
 <template>
   <div class="categorias">
     <div class="page-header">
-      <h1>Gestión de Categorías</h1>
+      <div class="page-title-group"><h1>Categorías</h1><p>Organiza tus productos para encontrarlos más rápido.</p></div>
       <BaseButton
         @click="openModal('create')"
         variant="primary"
         icon="fa-plus"
       >
-        Nueva Categoría
+        Nueva categoría
       </BaseButton>
     </div>
 
@@ -29,14 +29,14 @@
             <button 
               @click="openModal('edit', row)"
               class="btn-icon btn-edit"
-              title="Editar"
+              title="Editar" aria-label="Editar registro"
             >
               <i class="fas fa-edit"></i>
             </button>
             <button 
               @click="deleteCategoria(row.id)"
               class="btn-icon btn-delete"
-              title="Eliminar"
+              title="Eliminar" aria-label="Eliminar registro"
             >
               <i class="fas fa-trash"></i>
             </button>
@@ -48,7 +48,7 @@
     <!-- Modal -->
     <BaseModal
       :show="modal.isOpen.value"
-      :title="modal.data.value ? 'Editar Categoría' : 'Nueva Categoría'"
+      :title="modal.data.value ? 'Editar Categoría' : 'Nueva categoría'"
       @close="closeModal"
     >
       <form @submit.prevent="saveCategoria">
@@ -173,82 +173,3 @@ onMounted(() => {
   categoriasStore.fetchCategorias()
 })
 </script>
-
-<style scoped>
-.categorias {
-  max-width: 1400px;
-  margin: 0 auto;
-}
-
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 2rem;
-}
-
-.page-header h1 {
-  margin: 0;
-  color: var(--color-texto);
-}
-
-.badge {
-  padding: 0.25rem 0.75rem;
-  border-radius: 12px;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.badge-success {
-  background: #d4edda;
-  color: #155724;
-}
-
-.badge-danger {
-  background: #f8d7da;
-  color: #721c24;
-}
-
-.action-buttons {
-  display: flex;
-  gap: 0.5rem;
-  justify-content: center;
-}
-
-.btn-icon {
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s ease;
-  font-size: 0.875rem;
-}
-
-.btn-edit {
-  background: #e3f2fd;
-  color: #1976d2;
-}
-
-.btn-edit:hover {
-  background: #1976d2;
-  color: white;
-  transform: translateY(-2px);
-  box-shadow: 0 2px 8px rgba(25, 118, 210, 0.3);
-}
-
-.btn-delete {
-  background: #ffebee;
-  color: #d32f2f;
-}
-
-.btn-delete:hover {
-  background: #d32f2f;
-  color: white;
-  transform: translateY(-2px);
-  box-shadow: 0 2px 8px rgba(211, 47, 47, 0.3);
-}
-</style>

@@ -17,6 +17,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'revenge_backend'))
 
 from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from flask.json.provider import DefaultJSONProvider
+import secrets
 from dotenv import load_dotenv
 
 # Cargar variables de entorno desde revenge_backend
@@ -33,7 +37,22 @@ from revenge_backend.routes.proveedor_routes import proveedor_bp
 from revenge_backend.routes.reporte_routes import reporte_bp
 
 # Importar manejador de errores desde revenge_backend
-from revenge_backend.utils.error_handler import register_error_handlers
+from utils.error_handler import register_error_handlers
+from utils.auth import protect_api
+
+
+class APIJSONProvider(DefaultJSONProvider):
+    @staticmethod
+    def default(value):
+        if isinstance(value, Decimal):
+            return float(value)
+        if isinstance(value, datetime):
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=timezone(timedelta(hours=-5)))
+            return value.isoformat()
+        if isinstance(value, date):
+            return value.isoformat()
+        return DefaultJSONProvider.default(value)
 
 def create_app(serve_frontend=False):
     """
@@ -64,7 +83,10 @@ def create_app(serve_frontend=False):
         app = Flask(__name__)
     
     # Configuración
-    app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'dev-secret-key')
+    app.config['SECRET_KEY'] = os.getenv('SECRET_KEY') or secrets.token_urlsafe(48)
+    app.config['TOKEN_MAX_AGE'] = int(os.getenv('JWT_EXPIRATION_HOURS', 24)) * 3600
+    app.json = APIJSONProvider(app)
+    app.before_request(protect_api)
     app.config['JSON_AS_ASCII'] = False  # Para caracteres especiales
     app.config['JSON_SORT_KEYS'] = False
     
@@ -78,15 +100,16 @@ def create_app(serve_frontend=False):
         "http://localhost:5173", 
         "http://127.0.0.1:5173",
         "http://localhost:3000",
-        "http://127.0.0.1:3000"
-    ] if not serve_frontend else "*"
+        "http://127.0.0.1:3000",
+        "http://localhost:5000", "http://127.0.0.1:5000"
+    ]
     
     CORS(app, resources={
         r"/api/*": {
             "origins": cors_origins,
             "methods": ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
             "allow_headers": ["Content-Type", "Authorization"],
-            "supports_credentials": True
+            "supports_credentials": False
         }
     })
     
@@ -212,4 +235,4 @@ if __name__ == '__main__':
     
     print("="*60 + "\n")
     
-    app.run(host='0.0.0.0', port=port, debug=debug)
+    app.run(host='127.0.0.1', port=port, debug=debug)

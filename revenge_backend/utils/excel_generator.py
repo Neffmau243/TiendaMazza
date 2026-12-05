@@ -6,14 +6,9 @@ Utiliza openpyxl para crear documentos Excel
 from io import BytesIO
 from datetime import datetime
 
-try:
-    from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-    from openpyxl.utils import get_column_letter
-    OPENPYXL_AVAILABLE = True
-except ImportError:
-    OPENPYXL_AVAILABLE = False
-    print("⚠️  WARNING: openpyxl no está instalado. Instala con: pip install openpyxl")
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+from openpyxl.utils import get_column_letter
 
 
 class ExcelGenerator:
@@ -24,12 +19,6 @@ class ExcelGenerator:
     HEADER_FONT = Font(bold=True, color="FFFFFF", size=11)
     TITLE_FONT = Font(bold=True, size=14)
     SUBTITLE_FONT = Font(size=10, italic=True)
-    
-    @staticmethod
-    def _check_openpyxl():
-        """Verifica si openpyxl está disponible"""
-        if not OPENPYXL_AVAILABLE:
-            raise ImportError("openpyxl no está instalado. Ejecuta: pip install openpyxl")
     
     @staticmethod
     def _apply_header_style(ws, row, columns):
@@ -68,7 +57,6 @@ class ExcelGenerator:
         Returns:
             BytesIO: Buffer con el Excel generado
         """
-        ExcelGenerator._check_openpyxl()
         
         wb = Workbook()
         
@@ -77,7 +65,7 @@ class ExcelGenerator:
         ws_resumen.title = "Resumen"
         
         # Título
-        ws_resumen['A1'] = "REPORTE DE VENTAS - REVENGE POS"
+        ws_resumen['A1'] = "REPORTE DE VENTAS - TiendaMazza"
         ws_resumen['A1'].font = ExcelGenerator.TITLE_FONT
         
         # Período
@@ -215,7 +203,6 @@ class ExcelGenerator:
     @staticmethod
     def generar_reporte_compras(datos, fecha_inicio=None, fecha_fin=None):
         """Genera Excel de reporte de compras"""
-        ExcelGenerator._check_openpyxl()
         
         wb = Workbook()
         
@@ -223,7 +210,7 @@ class ExcelGenerator:
         ws_resumen = wb.active
         ws_resumen.title = "Resumen"
         
-        ws_resumen['A1'] = "REPORTE DE COMPRAS - REVENGE POS"
+        ws_resumen['A1'] = "REPORTE DE COMPRAS - TiendaMazza"
         ws_resumen['A1'].font = ExcelGenerator.TITLE_FONT
         
         periodo = f"Del {fecha_inicio} al {fecha_fin}" if fecha_inicio and fecha_fin else "Todas las compras"
@@ -329,7 +316,6 @@ class ExcelGenerator:
     @staticmethod
     def generar_reporte_inventario(datos):
         """Genera Excel de reporte de inventario"""
-        ExcelGenerator._check_openpyxl()
         
         wb = Workbook()
         
@@ -337,7 +323,7 @@ class ExcelGenerator:
         ws_resumen = wb.active
         ws_resumen.title = "Resumen"
         
-        ws_resumen['A1'] = "REPORTE DE INVENTARIO - REVENGE POS"
+        ws_resumen['A1'] = "REPORTE DE INVENTARIO - TiendaMazza"
         ws_resumen['A1'].font = ExcelGenerator.TITLE_FONT
         
         ws_resumen['A2'] = f"Generado: {datetime.now().strftime('%d/%m/%Y %H:%M:%S')}"

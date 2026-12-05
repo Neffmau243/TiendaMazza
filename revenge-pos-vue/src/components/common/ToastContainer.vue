@@ -25,9 +25,9 @@ const removeToast = (id) => {
 <style scoped>
 .toast-container {
   position: fixed;
-  top: 1rem;
+  bottom: 1rem;
   right: 1rem;
-  z-index: 9999;
+  z-index: 100;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
